@@ -29,6 +29,7 @@ public sealed class AppDbContext : DbContext
     public DbSet<RolePagePermission> RolePagePermissions => Set<RolePagePermission>();
     public DbSet<Employee> Employees => Set<Employee>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<MonthlyPayrollSchedule> MonthlyPayrollSchedules => Set<MonthlyPayrollSchedule>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -196,6 +197,26 @@ public sealed class AppDbContext : DbContext
             e.Property(x => x.EntityId).HasMaxLength(100);
             e.Property(x => x.UserEmail).HasMaxLength(150);
             e.Property(x => x.IpAddress).HasMaxLength(64);
+        });
+
+        modelBuilder.Entity<MonthlyPayrollSchedule>(e =>
+        {
+            e.ToTable("MonthlyPayrollSchedules", "dbo");
+            e.HasKey(x => x.PayrollScheduleId);
+            e.HasIndex(x => new { x.EmployeeId, x.PayYear, x.PayMonth }).IsUnique();
+            e.Property(x => x.BasicSalary).HasColumnType("decimal(18,2)");
+            e.Property(x => x.Allowances).HasColumnType("decimal(18,2)");
+            e.Property(x => x.Bonus).HasColumnType("decimal(18,2)");
+            e.Property(x => x.Deductions).HasColumnType("decimal(18,2)");
+            e.Property(x => x.NetSalary).HasColumnType("decimal(18,2)")
+                .HasComputedColumnSql("CAST(BasicSalary + Allowances + Bonus - Deductions AS DECIMAL(18,2))", stored: true);
+            e.Property(x => x.ScheduleScope).HasMaxLength(20).IsRequired();
+            e.Property(x => x.SlipNumber).HasMaxLength(50);
+            e.Property(x => x.EmailStatus).HasMaxLength(30).IsRequired();
+            e.Property(x => x.PaymentStatus).HasMaxLength(30).IsRequired();
+            e.HasOne(x => x.Office).WithMany().HasForeignKey(x => x.OfficeId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Employee).WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Restrict);
+            e.HasQueryFilter(x => !x.IsDeleted && (CurrentOfficeIdFilter == null || x.OfficeId == CurrentOfficeIdFilter));
         });
     }
 

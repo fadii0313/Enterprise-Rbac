@@ -1,6 +1,7 @@
 using EnterpriseRbac.Application.DTOs.Auth;
 using EnterpriseRbac.Application.DTOs.Employees;
 using EnterpriseRbac.Application.DTOs.Offices;
+using EnterpriseRbac.Application.DTOs.Payroll;
 using EnterpriseRbac.Application.Interfaces;
 using EnterpriseRbac.Domain.Entities;
 using EnterpriseRbac.Domain.Exceptions;
@@ -190,5 +191,59 @@ public sealed class MultiOfficeAndRbacServiceTests
         // Replaying refresh1 (already rotated) must trigger theft detection and revoke refresh2 as well!
         await Assert.ThrowsAsync<UnauthorizedException>(() => authSvc.RefreshAsync(refresh1, CancellationToken.None));
         await Assert.ThrowsAsync<UnauthorizedException>(() => authSvc.RefreshAsync(refresh2, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task PayrollService_MonthlyScheduleAndSlipEmailStatus_WorksForSuperAdmin()
+    {
+        var dbName = Guid.NewGuid().ToString();
+        var saCtx = new TestOfficeContext(1, 1, 1, null);
+        await using var db = CreateDb(dbName, saCtx);
+
+        var office = new Office { OfficeCode = "OFF-1", OfficeName = "HQ", City = "ISB", Country = "PK", Address = "Addr", IsActive = true };
+        db.Offices.Add(office);
+        await db.SaveChangesAsync();
+
+        var dept = new Department { OfficeId = office.OfficeId, DepartmentCode = "ENG", DepartmentName = "Engineering" };
+        var desig = new Designation { OfficeId = office.OfficeId, DesignationCode = "SE", DesignationName = "Engineer" };
+        db.Departments.Add(dept);
+        db.Designations.Add(desig);
+        await db.SaveChangesAsync();
+
+        var emp = new Employee
+        {
+            OfficeId = office.OfficeId, EmployeeCode = "EMP-01", FullName = "Zainab", FatherOrSpouseName = "Farooq",
+            CNIC = "61101-4829103-2", DateOfBirth = new DateOnly(1995, 1, 1), Gender = "Female", MaritalStatus = "Single",
+            OfficialEmail = "zainab@enterprise.local", PhoneNumber = "+923005550101", EmergencyContactName = "EC", EmergencyContactPhone = "+923005550199",
+            CurrentAddress = "ISB", PermanentAddress = "ISB", City = "ISB", Country = "PK",
+            DepartmentId = dept.DepartmentId, DesignationId = desig.DesignationId, EmploymentType = "Full-Time",
+            JoiningDate = new DateOnly(2024, 1, 1), EmploymentStatus = "Active", BankName = "Meezan", BankAccountTitle = "Zainab",
+            BankAccountNumber = "PK36MEZN0003010104567890", BasicSalary = 100000m, Allowances = 20000m
+        };
+        db.Employees.Add(emp);
+        await db.SaveChangesAsync();
+
+        var payrollSvc = new PayrollService(db, saCtx);
+
+        // Pay-wise validation: deductions > earnings must fail
+        await Assert.ThrowsAsync<DomainValidationException>(() =>
+            payrollSvc.GenerateAsync(new GeneratePayrollScheduleRequest(2026, 12, "Specific", emp.EmployeeId, 0m, 200000m), CancellationToken.None));
+
+        var list = await payrollSvc.GenerateAsync(new GeneratePayrollScheduleRequest(2026, 12, "All", null, 5000m, 1000m), CancellationToken.None);
+        Assert.Single(list);
+        Assert.False(list[0].SlipGenerated);
+        Assert.False(list[0].EmailGenerated);
+        Assert.Equal(124000m, list[0].NetSalary);
+
+        var slip = await payrollSvc.GenerateSlipAsync(list[0].PayrollScheduleId, CancellationToken.None);
+        Assert.StartsWith("SLP-202612-", slip.SlipNumber);
+
+        var email = await payrollSvc.GenerateEmailAsync(list[0].PayrollScheduleId, CancellationToken.None);
+        Assert.Equal("zainab@enterprise.local", email.ToEmail);
+
+        var updated = await payrollSvc.GetSchedulesAsync(2026, 12, null, true, true, CancellationToken.None);
+        Assert.Single(updated);
+        Assert.True(updated[0].SlipGenerated);
+        Assert.True(updated[0].EmailGenerated);
     }
 }

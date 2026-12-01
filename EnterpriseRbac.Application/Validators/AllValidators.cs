@@ -2,6 +2,7 @@ using EnterpriseRbac.Application.DTOs.Auth;
 using EnterpriseRbac.Application.DTOs.Employees;
 using EnterpriseRbac.Application.DTOs.Offices;
 using EnterpriseRbac.Application.DTOs.Organization;
+using EnterpriseRbac.Application.DTOs.Payroll;
 using EnterpriseRbac.Application.DTOs.Rbac;
 using FluentValidation;
 
@@ -87,32 +88,38 @@ public sealed class CreateEmployeeValidator : AbstractValidator<CreateEmployeeRe
 {
     public CreateEmployeeValidator()
     {
-        RuleFor(x => x.EmployeeCode).NotEmpty().MaximumLength(32);
-        RuleFor(x => x.FullName).NotEmpty().MaximumLength(150);
-        RuleFor(x => x.FatherOrSpouseName).NotEmpty().MaximumLength(150);
-        RuleFor(x => x.CNIC).NotEmpty().Matches("^[0-9]{5}-[0-9]{7}-[0-9]{1}$")
-            .WithMessage("CNIC must match format 00000-0000000-0.");
+        RuleFor(x => x.EmployeeCode).NotEmpty().Length(2, 32).Matches("^[A-Za-z0-9-_]+$");
+        RuleFor(x => x.FullName).NotEmpty().Length(2, 150);
+        RuleFor(x => x.FatherOrSpouseName).NotEmpty().Length(2, 150);
+        RuleFor(x => x.CNIC).NotEmpty().Length(15).Matches("^[0-9]{5}-[0-9]{7}-[0-9]{1}$")
+            .WithMessage("CNIC must be 15 characters matching 00000-0000000-0.");
         RuleFor(x => x.Gender).NotEmpty().MaximumLength(20);
         RuleFor(x => x.MaritalStatus).NotEmpty().MaximumLength(20);
         RuleFor(x => x.OfficialEmail).NotEmpty().EmailAddress().MaximumLength(150);
         RuleFor(x => x.PersonalEmail).EmailAddress().When(x => !string.IsNullOrWhiteSpace(x.PersonalEmail));
-        RuleFor(x => x.PhoneNumber).NotEmpty().MaximumLength(30);
-        RuleFor(x => x.EmergencyContactName).NotEmpty().MaximumLength(150);
-        RuleFor(x => x.EmergencyContactPhone).NotEmpty().MaximumLength(30);
-        RuleFor(x => x.CurrentAddress).NotEmpty().MaximumLength(400);
-        RuleFor(x => x.PermanentAddress).NotEmpty().MaximumLength(400);
-        RuleFor(x => x.City).NotEmpty().MaximumLength(100);
-        RuleFor(x => x.Country).NotEmpty().MaximumLength(100);
+        RuleFor(x => x.PhoneNumber).NotEmpty().Length(7, 20).Matches(@"^[0-9+\-\s()]{7,20}$")
+            .WithMessage("Phone number must be 7-20 digits/characters.");
+        RuleFor(x => x.EmergencyContactName).NotEmpty().Length(2, 150);
+        RuleFor(x => x.EmergencyContactPhone).NotEmpty().Length(7, 20).Matches(@"^[0-9+\-\s()]{7,20}$")
+            .WithMessage("Emergency contact phone must be 7-20 digits/characters.");
+        RuleFor(x => x.CurrentAddress).NotEmpty().Length(5, 400);
+        RuleFor(x => x.PermanentAddress).NotEmpty().Length(5, 400);
+        RuleFor(x => x.City).NotEmpty().Length(2, 100);
+        RuleFor(x => x.Country).NotEmpty().Length(2, 100);
         RuleFor(x => x.DepartmentId).GreaterThan(0);
         RuleFor(x => x.DesignationId).GreaterThan(0);
         RuleFor(x => x.EmploymentType).NotEmpty().MaximumLength(30);
         RuleFor(x => x.EmploymentStatus).NotEmpty().MaximumLength(30);
-        RuleFor(x => x.BankName).NotEmpty().MaximumLength(120);
-        RuleFor(x => x.BankAccountTitle).NotEmpty().MaximumLength(150);
-        RuleFor(x => x.BankAccountNumber).NotEmpty().MaximumLength(60);
-        RuleFor(x => x.BasicSalary).GreaterThanOrEqualTo(0);
-        RuleFor(x => x.Allowances).GreaterThanOrEqualTo(0);
+        RuleFor(x => x.BankName).NotEmpty().Length(2, 120);
+        RuleFor(x => x.BankBranchCode).MaximumLength(30);
+        RuleFor(x => x.BankAccountTitle).NotEmpty().Length(2, 150);
+        RuleFor(x => x.BankAccountNumber).NotEmpty().Length(8, 34).Matches(@"^[A-Za-z0-9\-\s]{8,34}$")
+            .WithMessage("Bank account / IBAN must be 8-34 alphanumeric characters.");
+        RuleFor(x => x.BasicSalary).InclusiveBetween(0m, 100_000_000m);
+        RuleFor(x => x.Allowances).InclusiveBetween(0m, 50_000_000m);
         RuleFor(x => x.TaxStatus).NotEmpty().MaximumLength(30);
+        RuleFor(x => x.NTN).Matches(@"^[0-9\-]{7,15}$").When(x => !string.IsNullOrWhiteSpace(x.NTN))
+            .WithMessage("NTN must be 7-15 digits/hyphens.");
         RuleFor(x => x.InitialPassword)
             .MinimumLength(8)
             .When(x => x.CreateUserAccount && !string.IsNullOrWhiteSpace(x.InitialPassword));
@@ -123,22 +130,24 @@ public sealed class UpdateEmployeeValidator : AbstractValidator<UpdateEmployeeRe
 {
     public UpdateEmployeeValidator()
     {
-        RuleFor(x => x.FullName).NotEmpty().MaximumLength(150);
-        RuleFor(x => x.FatherOrSpouseName).NotEmpty().MaximumLength(150);
-        RuleFor(x => x.CNIC).NotEmpty().Matches("^[0-9]{5}-[0-9]{7}-[0-9]{1}$")
-            .WithMessage("CNIC must match format 00000-0000000-0.");
+        RuleFor(x => x.FullName).NotEmpty().Length(2, 150);
+        RuleFor(x => x.FatherOrSpouseName).NotEmpty().Length(2, 150);
+        RuleFor(x => x.CNIC).NotEmpty().Length(15).Matches("^[0-9]{5}-[0-9]{7}-[0-9]{1}$")
+            .WithMessage("CNIC must be 15 characters matching 00000-0000000-0.");
         RuleFor(x => x.OfficialEmail).NotEmpty().EmailAddress().MaximumLength(150);
         RuleFor(x => x.PersonalEmail).EmailAddress().When(x => !string.IsNullOrWhiteSpace(x.PersonalEmail));
-        RuleFor(x => x.PhoneNumber).NotEmpty().MaximumLength(30);
-        RuleFor(x => x.CurrentAddress).NotEmpty().MaximumLength(400);
-        RuleFor(x => x.PermanentAddress).NotEmpty().MaximumLength(400);
+        RuleFor(x => x.PhoneNumber).NotEmpty().Length(7, 20).Matches(@"^[0-9+\-\s()]{7,20}$");
+        RuleFor(x => x.EmergencyContactPhone).NotEmpty().Length(7, 20).Matches(@"^[0-9+\-\s()]{7,20}$");
+        RuleFor(x => x.CurrentAddress).NotEmpty().Length(5, 400);
+        RuleFor(x => x.PermanentAddress).NotEmpty().Length(5, 400);
         RuleFor(x => x.DepartmentId).GreaterThan(0);
         RuleFor(x => x.DesignationId).GreaterThan(0);
-        RuleFor(x => x.BankName).NotEmpty().MaximumLength(120);
-        RuleFor(x => x.BankAccountTitle).NotEmpty().MaximumLength(150);
-        RuleFor(x => x.BankAccountNumber).NotEmpty().MaximumLength(60);
-        RuleFor(x => x.BasicSalary).GreaterThanOrEqualTo(0);
-        RuleFor(x => x.Allowances).GreaterThanOrEqualTo(0);
+        RuleFor(x => x.BankName).NotEmpty().Length(2, 120);
+        RuleFor(x => x.BankAccountTitle).NotEmpty().Length(2, 150);
+        RuleFor(x => x.BankAccountNumber).NotEmpty().Length(8, 34).Matches(@"^[A-Za-z0-9\-\s]{8,34}$");
+        RuleFor(x => x.BasicSalary).InclusiveBetween(0m, 100_000_000m);
+        RuleFor(x => x.Allowances).InclusiveBetween(0m, 50_000_000m);
+        RuleFor(x => x.NTN).Matches(@"^[0-9\-]{7,15}$").When(x => !string.IsNullOrWhiteSpace(x.NTN));
     }
 }
 
@@ -146,8 +155,8 @@ public sealed class UpdateOwnProfileValidator : AbstractValidator<UpdateOwnProfi
 {
     public UpdateOwnProfileValidator()
     {
-        RuleFor(x => x.PhoneNumber).NotEmpty().MaximumLength(30);
-        RuleFor(x => x.CurrentAddress).NotEmpty().MaximumLength(400);
+        RuleFor(x => x.PhoneNumber).NotEmpty().Length(7, 20).Matches(@"^[0-9+\-\s()]{7,20}$");
+        RuleFor(x => x.CurrentAddress).NotEmpty().Length(5, 400);
     }
 }
 
@@ -200,5 +209,40 @@ public sealed class UpdateUserValidator : AbstractValidator<UpdateUserRequest>
         RuleFor(x => x.RoleId).InclusiveBetween(1, 3);
         RuleFor(x => x.FullName).NotEmpty().MaximumLength(150);
         RuleFor(x => x.NewPassword).MinimumLength(8).When(x => !string.IsNullOrWhiteSpace(x.NewPassword));
+    }
+}
+
+public sealed class GeneratePayrollScheduleValidator : AbstractValidator<GeneratePayrollScheduleRequest>
+{
+    public GeneratePayrollScheduleValidator()
+    {
+        RuleFor(x => x.PayYear).InclusiveBetween(2020, 2100);
+        RuleFor(x => x.PayMonth).InclusiveBetween(1, 12);
+        RuleFor(x => x.Scope).Must(s => s is "All" or "Specific")
+            .WithMessage("Scope must be 'All' or 'Specific'.");
+        RuleFor(x => x.EmployeeId).NotNull().GreaterThan(0)
+            .When(x => x.Scope == "Specific")
+            .WithMessage("EmployeeId is required when Scope is 'Specific'.");
+        RuleFor(x => x.Bonus).InclusiveBetween(0m, 50_000_000m);
+        RuleFor(x => x.Deductions).InclusiveBetween(0m, 50_000_000m);
+    }
+}
+
+public sealed class UpdatePayrollAdjustmentsValidator : AbstractValidator<UpdatePayrollAdjustmentsRequest>
+{
+    public UpdatePayrollAdjustmentsValidator()
+    {
+        RuleFor(x => x.Bonus).InclusiveBetween(0m, 50_000_000m);
+        RuleFor(x => x.Deductions).InclusiveBetween(0m, 50_000_000m);
+        RuleFor(x => x.PaymentStatus).NotEmpty().Must(s => s is "Scheduled" or "Processed" or "Paid");
+    }
+}
+
+public sealed class BulkPayrollActionValidator : AbstractValidator<BulkPayrollActionRequest>
+{
+    public BulkPayrollActionValidator()
+    {
+        RuleFor(x => x.PayYear).InclusiveBetween(2020, 2100);
+        RuleFor(x => x.PayMonth).InclusiveBetween(1, 12);
     }
 }

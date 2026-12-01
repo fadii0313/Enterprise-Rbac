@@ -3,6 +3,7 @@ using EnterpriseRbac.Application.DTOs.Common;
 using EnterpriseRbac.Application.DTOs.Employees;
 using EnterpriseRbac.Application.DTOs.Offices;
 using EnterpriseRbac.Application.DTOs.Organization;
+using EnterpriseRbac.Application.DTOs.Payroll;
 using EnterpriseRbac.Application.DTOs.Rbac;
 using EnterpriseRbac.Domain.Entities;
 
@@ -109,4 +110,15 @@ public interface IAuditLogService
 {
     Task<PagedResult<AuditLogDto>> GetPagedAsync(int page, int pageSize, string? entityName, CancellationToken ct);
     Task WriteAsync(int? officeId, int? userId, string? userEmail, string action, string entityName, string? entityId, string? oldValues, string? newValues, string? ipAddress, CancellationToken ct);
+}
+
+public interface IPayrollService
+{
+    Task<IReadOnlyList<PayrollScheduleDto>> GetSchedulesAsync(int year, int month, int? employeeId, bool? slipGenerated, bool? emailGenerated, CancellationToken ct);
+    Task<IReadOnlyList<PayrollScheduleDto>> GenerateAsync(GeneratePayrollScheduleRequest request, CancellationToken ct);
+    Task<PayrollScheduleDto> UpdateAdjustmentsAsync(int id, UpdatePayrollAdjustmentsRequest request, CancellationToken ct);
+    Task<GeneratedSlipDto> GenerateSlipAsync(int id, CancellationToken ct);
+    Task<GeneratedEmailPreviewDto> GenerateEmailAsync(int id, CancellationToken ct);
+    Task<int> BulkGenerateSlipsAsync(BulkPayrollActionRequest request, CancellationToken ct);
+    Task<int> BulkGenerateEmailsAsync(BulkPayrollActionRequest request, CancellationToken ct);
 }

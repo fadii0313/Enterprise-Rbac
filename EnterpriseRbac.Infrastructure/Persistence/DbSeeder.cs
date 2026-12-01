@@ -105,6 +105,7 @@ public static class DbSeeder
             var emp = new Page { ParentPageId = hr.PageId, PageKey = "hr.employees", PageTitle = "Employees", RoutePath = "/employees", IconName = "UserCheck", DisplayOrder = 1, IsMenuVisible = true };
             var dept = new Page { ParentPageId = hr.PageId, PageKey = "hr.departments", PageTitle = "Departments", RoutePath = "/departments", IconName = "Building2", DisplayOrder = 2, IsMenuVisible = true };
             var desig = new Page { ParentPageId = hr.PageId, PageKey = "hr.designations", PageTitle = "Designations", RoutePath = "/designations", IconName = "Award", DisplayOrder = 3, IsMenuVisible = true };
+            var payroll = new Page { ParentPageId = hr.PageId, PageKey = "hr.payroll", PageTitle = "Monthly Payroll", RoutePath = "/payroll", IconName = "Landmark", DisplayOrder = 4, IsMenuVisible = true };
 
             var offices = new Page { ParentPageId = admin.PageId, PageKey = "admin.offices", PageTitle = "Offices", RoutePath = "/admin/offices", IconName = "Building", DisplayOrder = 1, IsMenuVisible = true };
             var users = new Page { ParentPageId = admin.PageId, PageKey = "admin.users", PageTitle = "Users", RoutePath = "/admin/users", IconName = "KeyRound", DisplayOrder = 2, IsMenuVisible = true };
@@ -112,7 +113,7 @@ public static class DbSeeder
             var perms = new Page { ParentPageId = admin.PageId, PageKey = "admin.permissions", PageTitle = "Role Permissions", RoutePath = "/admin/permissions", IconName = "Lock", DisplayOrder = 4, IsMenuVisible = true };
             var audit = new Page { ParentPageId = admin.PageId, PageKey = "admin.audit", PageTitle = "Audit Logs", RoutePath = "/admin/audit-logs", IconName = "FileSearch", DisplayOrder = 5, IsMenuVisible = true };
 
-            db.Pages.AddRange(emp, dept, desig, offices, users, pages, perms, audit);
+            db.Pages.AddRange(emp, dept, desig, payroll, offices, users, pages, perms, audit);
             await db.SaveChangesAsync();
 
             db.Pages.AddRange(

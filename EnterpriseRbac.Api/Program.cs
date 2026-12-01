@@ -165,7 +165,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
-app.MapFallbackToFile("index.html");
+app.MapFallbackToFile("index.html").AllowAnonymous();
 
 // Startup Endpoint Security Audit Guard: throws if any non-anonymous endpoint lacks explicit authorization
 EndpointSecurityAuditGuard.VerifyAllEndpointsSecured(app.Services.GetRequiredService<EndpointDataSource>());
