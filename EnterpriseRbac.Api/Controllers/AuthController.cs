@@ -51,7 +51,7 @@ public sealed class AuthController(IAuthService authService) : ControllerBase
         Response.Cookies.Delete(RefreshCookieName, new CookieOptions
         {
             HttpOnly = true,
-            Secure = true,
+            Secure = Request.IsHttps,
             SameSite = SameSiteMode.Strict,
             Path = "/api/v1/auth"
         });
@@ -71,7 +71,7 @@ public sealed class AuthController(IAuthService authService) : ControllerBase
         Response.Cookies.Append(RefreshCookieName, token, new CookieOptions
         {
             HttpOnly = true,
-            Secure = true,
+            Secure = Request.IsHttps,
             SameSite = SameSiteMode.Strict,
             Expires = expiresAtUtc,
             Path = "/api/v1/auth"

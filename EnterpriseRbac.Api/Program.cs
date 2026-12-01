@@ -154,9 +154,10 @@ if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
+    app.UseHttpsRedirection();
 }
 
-app.UseHttpsRedirection();
+app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseCors("FrontendPolicy");
 app.UseRateLimiter();
@@ -164,6 +165,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapFallbackToFile("index.html");
 
 // Startup Endpoint Security Audit Guard: throws if any non-anonymous endpoint lacks explicit authorization
 EndpointSecurityAuditGuard.VerifyAllEndpointsSecured(app.Services.GetRequiredService<EndpointDataSource>());
