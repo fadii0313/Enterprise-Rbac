@@ -1,4 +1,5 @@
 using EnterpriseRbac.Application.DTOs.Payroll;
+using EnterpriseRbac.Application.DTOs.Rbac;
 using EnterpriseRbac.Application.Helpers;
 using EnterpriseRbac.Application.Interfaces;
 using EnterpriseRbac.Domain.Entities;
@@ -8,7 +9,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace EnterpriseRbac.Infrastructure.Services;
 
-public sealed class PayrollService(AppDbContext db, IOfficeContext officeContext) : IPayrollService
+public sealed class PayrollService(
+    AppDbContext db,
+    IOfficeContext officeContext,
+    IAuditLogService auditLogService) : IPayrollService
 {
     public async Task<IReadOnlyList<PayrollScheduleDto>> GetSchedulesAsync(
         int year, int month, int? employeeId, bool? slipGenerated, bool? emailGenerated, CancellationToken ct)
@@ -54,6 +58,53 @@ public sealed class PayrollService(AppDbContext db, IOfficeContext officeContext
                 p.EmailGeneratedAtUtc,
                 p.EmailStatus,
                 p.PaymentStatus))
+            .ToListAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<PayrollScheduleDto>> GetHistoryAsync(int? employeeId, CancellationToken ct)
+    {
+        var query = db.MonthlyPayrollSchedules
+            .AsNoTracking()
+            .Include(p => p.Office)
+            .Include(p => p.Employee).ThenInclude(e => e.Department)
+            .AsQueryable();
+
+        if (employeeId.HasValue)
+            query = query.Where(p => p.EmployeeId == employeeId.Value);
+
+        return await query
+            .OrderByDescending(p => p.PayYear)
+            .ThenByDescending(p => p.PayMonth)
+            .ThenBy(p => p.Employee.EmployeeCode)
+            .Take(200)
+            .Select(p => new PayrollScheduleDto(
+                p.PayrollScheduleId, p.OfficeId, p.Office.OfficeName, p.EmployeeId,
+                p.Employee.EmployeeCode, p.Employee.FullName, p.Employee.OfficialEmail,
+                p.Employee.Department.DepartmentName, p.PayYear, p.PayMonth,
+                p.BasicSalary, p.Allowances, p.Bonus, p.Deductions,
+                p.BasicSalary + p.Allowances + p.Bonus - p.Deductions,
+                p.ScheduleScope, p.SlipGenerated, p.SlipGeneratedAtUtc, p.SlipNumber,
+                p.EmailGenerated, p.EmailGeneratedAtUtc, p.EmailStatus, p.PaymentStatus))
+            .ToListAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<AuditLogDto>> GetPayrollLogsAsync(CancellationToken ct)
+    {
+        var query = db.AuditLogs
+            .AsNoTracking()
+            .Where(a => a.EntityName == nameof(MonthlyPayrollSchedule));
+
+        if (!officeContext.IsSuperAdmin)
+            query = query.Where(a => a.OfficeId == officeContext.UserOfficeId);
+        else if (officeContext.CurrentOfficeId.HasValue)
+            query = query.Where(a => a.OfficeId == officeContext.CurrentOfficeId.Value);
+
+        return await query
+            .OrderByDescending(a => a.TimestampUtc)
+            .Take(150)
+            .Select(a => new AuditLogDto(
+                a.AuditLogId, a.OfficeId, a.UserId, a.UserEmail, a.Action,
+                a.EntityName, a.EntityId, a.OldValues, a.NewValues, a.IpAddress, a.TimestampUtc))
             .ToListAsync(ct);
     }
 
@@ -157,6 +208,11 @@ public sealed class PayrollService(AppDbContext db, IOfficeContext officeContext
             row.SlipNumber = $"SLP-{row.PayYear}{row.PayMonth:D2}-{row.PayrollScheduleId:D4}";
             if (row.PaymentStatus == "Scheduled") row.PaymentStatus = "Processed";
             await db.SaveChangesAsync(ct);
+            await auditLogService.WriteAsync(
+                row.OfficeId, officeContext.CurrentUserId, officeContext.CurrentUserEmail,
+                "GenerateSlip", nameof(MonthlyPayrollSchedule), row.PayrollScheduleId.ToString(),
+                null, $"{{\"SlipNumber\":\"{row.SlipNumber}\",\"Employee\":\"{row.Employee.EmployeeCode}\"}}",
+                officeContext.ClientIp, ct);
         }
 
         return new GeneratedSlipDto(
@@ -197,6 +253,11 @@ public sealed class PayrollService(AppDbContext db, IOfficeContext officeContext
             row.EmailGeneratedAtUtc = now;
             row.EmailStatus = "Generated";
             await db.SaveChangesAsync(ct);
+            await auditLogService.WriteAsync(
+                row.OfficeId, officeContext.CurrentUserId, officeContext.CurrentUserEmail,
+                "GenerateEmail", nameof(MonthlyPayrollSchedule), row.PayrollScheduleId.ToString(),
+                null, $"{{\"To\":\"{row.Employee.OfficialEmail}\",\"Period\":\"{row.PayYear}-{row.PayMonth:D2}\"}}",
+                officeContext.ClientIp, ct);
         }
 
         var net = row.BasicSalary + row.Allowances + row.Bonus - row.Deductions;

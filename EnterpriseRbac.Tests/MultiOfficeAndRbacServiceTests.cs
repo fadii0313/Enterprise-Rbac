@@ -223,7 +223,7 @@ public sealed class MultiOfficeAndRbacServiceTests
         db.Employees.Add(emp);
         await db.SaveChangesAsync();
 
-        var payrollSvc = new PayrollService(db, saCtx);
+        var payrollSvc = new PayrollService(db, saCtx, new AuditLogService(db, saCtx));
 
         // Pay-wise validation: deductions > earnings must fail
         await Assert.ThrowsAsync<DomainValidationException>(() =>
@@ -245,5 +245,12 @@ public sealed class MultiOfficeAndRbacServiceTests
         Assert.Single(updated);
         Assert.True(updated[0].SlipGenerated);
         Assert.True(updated[0].EmailGenerated);
+
+        var history = await payrollSvc.GetHistoryAsync(emp.EmployeeId, CancellationToken.None);
+        Assert.Single(history);
+
+        var logs = await payrollSvc.GetPayrollLogsAsync(CancellationToken.None);
+        Assert.Contains(logs, l => l.Action == "GenerateSlip");
+        Assert.Contains(logs, l => l.Action == "GenerateEmail");
     }
 }

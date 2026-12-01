@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace EnterpriseRbac.Application.DTOs.Payroll;
 
 public sealed record PayrollScheduleDto(
@@ -27,23 +29,23 @@ public sealed record PayrollScheduleDto(
 );
 
 public sealed record GeneratePayrollScheduleRequest(
-    int PayYear,
-    int PayMonth,
-    string Scope, // "All" or "Specific"
+    [property: Range(2020, 2100)] int PayYear,
+    [property: Range(1, 12)] int PayMonth,
+    [property: Required, RegularExpression("^(All|Specific)$")] string Scope, // "All" or "Specific"
     int? EmployeeId,
-    decimal Bonus,
-    decimal Deductions
+    [property: Range(0, 50000000)] decimal Bonus,
+    [property: Range(0, 50000000)] decimal Deductions
 );
 
 public sealed record UpdatePayrollAdjustmentsRequest(
-    decimal Bonus,
-    decimal Deductions,
-    string PaymentStatus
+    [property: Range(0, 50000000)] decimal Bonus,
+    [property: Range(0, 50000000)] decimal Deductions,
+    [property: Required, RegularExpression("^(Scheduled|Processed|Paid)$")] string PaymentStatus
 );
 
 public sealed record BulkPayrollActionRequest(
-    int PayYear,
-    int PayMonth
+    [property: Range(2020, 2100)] int PayYear,
+    [property: Range(1, 12)] int PayMonth
 );
 
 public sealed record GeneratedEmailPreviewDto(

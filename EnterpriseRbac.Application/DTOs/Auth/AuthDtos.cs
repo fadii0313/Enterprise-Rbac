@@ -1,6 +1,11 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace EnterpriseRbac.Application.DTOs.Auth;
 
-public sealed record LoginRequest(string Email, string Password);
+public sealed record LoginRequest(
+    [property: Required, EmailAddress, StringLength(150)] string Email,
+    [property: Required, StringLength(128, MinimumLength = 6)] string Password
+);
 
 public sealed record AuthUserDto(
     int UserId,

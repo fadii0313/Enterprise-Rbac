@@ -21,6 +21,17 @@ public sealed class PayrollController(IPayrollService payrollService) : Controll
         CancellationToken ct = default)
         => Ok(await payrollService.GetSchedulesAsync(year, month, employeeId, slipGenerated, emailGenerated, ct));
 
+    [HasPermission("hr.payroll", "view")]
+    [HttpGet("history")]
+    public async Task<ActionResult<IReadOnlyList<PayrollScheduleDto>>> GetHistory(
+        [FromQuery] int? employeeId = null, CancellationToken ct = default)
+        => Ok(await payrollService.GetHistoryAsync(employeeId, ct));
+
+    [HasPermission("hr.payroll", "view")]
+    [HttpGet("logs")]
+    public async Task<ActionResult<IReadOnlyList<EnterpriseRbac.Application.DTOs.Rbac.AuditLogDto>>> GetLogs(CancellationToken ct = default)
+        => Ok(await payrollService.GetPayrollLogsAsync(ct));
+
     [HasPermission("hr.payroll", "create")]
     [HttpPost("generate")]
     public async Task<ActionResult<IReadOnlyList<PayrollScheduleDto>>> Generate(
