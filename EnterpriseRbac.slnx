@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="EnterpriseRbac.Api/EnterpriseRbac.Api.csproj" />
+  <Project Path="EnterpriseRbac.Application/EnterpriseRbac.Application.csproj" />
+  <Project Path="EnterpriseRbac.Domain/EnterpriseRbac.Domain.csproj" />
+  <Project Path="EnterpriseRbac.Infrastructure/EnterpriseRbac.Infrastructure.csproj" />
+  <Project Path="EnterpriseRbac.Tests/EnterpriseRbac.Tests.csproj" />
+</Solution>
