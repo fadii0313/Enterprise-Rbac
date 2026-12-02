@@ -65,81 +65,209 @@ public sealed record EmployeeDetailDto(
     DateTime CreatedAt
 );
 
-public sealed record CreateEmployeeRequest(
-    int? OfficeId,
-    [property: Required, StringLength(32, MinimumLength = 2), RegularExpression("^[A-Za-z0-9-_]+$")] string EmployeeCode,
-    [property: Required, StringLength(150, MinimumLength = 2)] string FullName,
-    [property: Required, StringLength(150, MinimumLength = 2)] string FatherOrSpouseName,
-    [property: Required, StringLength(15, MinimumLength = 15), RegularExpression("^[0-9]{5}-[0-9]{7}-[0-9]{1}$")] string CNIC,
-    DateOnly DateOfBirth,
-    [property: Required, StringLength(20)] string Gender,
-    [property: Required, StringLength(20)] string MaritalStatus,
-    [property: StringLength(10)] string? BloodGroup,
-    [property: StringLength(500)] string? ProfilePhotoUrl,
-    [property: EmailAddress, StringLength(150)] string? PersonalEmail,
-    [property: Required, EmailAddress, StringLength(150)] string OfficialEmail,
-    [property: Required, StringLength(20, MinimumLength = 7), RegularExpression(@"^[0-9+\-\s()]{7,20}$")] string PhoneNumber,
-    [property: Required, StringLength(150, MinimumLength = 2)] string EmergencyContactName,
-    [property: Required, StringLength(20, MinimumLength = 7), RegularExpression(@"^[0-9+\-\s()]{7,20}$")] string EmergencyContactPhone,
-    [property: Required, StringLength(400, MinimumLength = 5)] string CurrentAddress,
-    [property: Required, StringLength(400, MinimumLength = 5)] string PermanentAddress,
-    [property: Required, StringLength(100, MinimumLength = 2)] string City,
-    [property: Required, StringLength(100, MinimumLength = 2)] string Country,
-    [property: Range(1, int.MaxValue)] int DepartmentId,
-    [property: Range(1, int.MaxValue)] int DesignationId,
-    int? ReportingManagerId,
-    [property: Required, StringLength(30)] string EmploymentType,
-    DateOnly JoiningDate,
-    DateOnly? ProbationEndDate,
-    [property: Required, StringLength(30)] string EmploymentStatus,
-    [property: Required, StringLength(120, MinimumLength = 2)] string BankName,
-    [property: StringLength(30)] string? BankBranchCode,
-    [property: Required, StringLength(150, MinimumLength = 2)] string BankAccountTitle,
-    [property: Required, StringLength(34, MinimumLength = 8), RegularExpression(@"^[A-Za-z0-9\-\s]{8,34}$")] string BankAccountNumber,
-    [property: Range(0, 100000000)] decimal BasicSalary,
-    [property: Range(0, 50000000)] decimal Allowances,
-    [property: Required, StringLength(30)] string TaxStatus,
-    [property: RegularExpression(@"^[0-9\-]{7,15}$")] string? NTN,
-    bool CreateUserAccount,
-    [property: StringLength(128, MinimumLength = 8)] string? InitialPassword
-);
+public sealed record CreateEmployeeRequest
+{
+    public int? OfficeId { get; init; }
 
-public sealed record UpdateEmployeeRequest(
-    [property: Required, StringLength(150, MinimumLength = 2)] string FullName,
-    [property: Required, StringLength(150, MinimumLength = 2)] string FatherOrSpouseName,
-    [property: Required, StringLength(15, MinimumLength = 15), RegularExpression("^[0-9]{5}-[0-9]{7}-[0-9]{1}$")] string CNIC,
-    DateOnly DateOfBirth,
-    [property: Required, StringLength(20)] string Gender,
-    [property: Required, StringLength(20)] string MaritalStatus,
-    [property: StringLength(10)] string? BloodGroup,
-    [property: StringLength(500)] string? ProfilePhotoUrl,
-    [property: EmailAddress, StringLength(150)] string? PersonalEmail,
-    [property: Required, EmailAddress, StringLength(150)] string OfficialEmail,
-    [property: Required, StringLength(20, MinimumLength = 7), RegularExpression(@"^[0-9+\-\s()]{7,20}$")] string PhoneNumber,
-    [property: Required, StringLength(150, MinimumLength = 2)] string EmergencyContactName,
-    [property: Required, StringLength(20, MinimumLength = 7), RegularExpression(@"^[0-9+\-\s()]{7,20}$")] string EmergencyContactPhone,
-    [property: Required, StringLength(400, MinimumLength = 5)] string CurrentAddress,
-    [property: Required, StringLength(400, MinimumLength = 5)] string PermanentAddress,
-    [property: Required, StringLength(100, MinimumLength = 2)] string City,
-    [property: Required, StringLength(100, MinimumLength = 2)] string Country,
-    [property: Range(1, int.MaxValue)] int DepartmentId,
-    [property: Range(1, int.MaxValue)] int DesignationId,
-    int? ReportingManagerId,
-    [property: Required, StringLength(30)] string EmploymentType,
-    DateOnly JoiningDate,
-    DateOnly? ProbationEndDate,
-    [property: Required, StringLength(30)] string EmploymentStatus,
-    [property: Required, StringLength(120, MinimumLength = 2)] string BankName,
-    [property: StringLength(30)] string? BankBranchCode,
-    [property: Required, StringLength(150, MinimumLength = 2)] string BankAccountTitle,
-    [property: Required, StringLength(34, MinimumLength = 8), RegularExpression(@"^[A-Za-z0-9\-\s]{8,34}$")] string BankAccountNumber,
-    [property: Range(0, 100000000)] decimal BasicSalary,
-    [property: Range(0, 50000000)] decimal Allowances,
-    [property: Required, StringLength(30)] string TaxStatus,
-    [property: RegularExpression(@"^[0-9\-]{7,15}$")] string? NTN
-);
+    [Required, StringLength(32, MinimumLength = 2), RegularExpression("^[A-Za-z0-9-_]+$")]
+    public string EmployeeCode { get; init; } = string.Empty;
 
-public sealed record UpdateOwnProfileRequest(
-    [property: Required, StringLength(20, MinimumLength = 7), RegularExpression(@"^[0-9+\-\s()]{7,20}$")] string PhoneNumber,
-    [property: Required, StringLength(400, MinimumLength = 5)] string CurrentAddress
-);
+    [Required, StringLength(150, MinimumLength = 2)]
+    public string FullName { get; init; } = string.Empty;
+
+    [Required, StringLength(150, MinimumLength = 2)]
+    public string FatherOrSpouseName { get; init; } = string.Empty;
+
+    [Required, StringLength(15, MinimumLength = 15), RegularExpression("^[0-9]{5}-[0-9]{7}-[0-9]{1}$")]
+    public string CNIC { get; init; } = string.Empty;
+
+    public DateOnly DateOfBirth { get; init; }
+
+    [Required, StringLength(20)]
+    public string Gender { get; init; } = string.Empty;
+
+    [Required, StringLength(20)]
+    public string MaritalStatus { get; init; } = string.Empty;
+
+    [StringLength(10)]
+    public string? BloodGroup { get; init; }
+
+    [StringLength(500)]
+    public string? ProfilePhotoUrl { get; init; }
+
+    [EmailAddress, StringLength(150)]
+    public string? PersonalEmail { get; init; }
+
+    [Required, EmailAddress, StringLength(150)]
+    public string OfficialEmail { get; init; } = string.Empty;
+
+    [Required, StringLength(20, MinimumLength = 7), RegularExpression(@"^[0-9+\-\s()]{7,20}$")]
+    public string PhoneNumber { get; init; } = string.Empty;
+
+    [Required, StringLength(150, MinimumLength = 2)]
+    public string EmergencyContactName { get; init; } = string.Empty;
+
+    [Required, StringLength(20, MinimumLength = 7), RegularExpression(@"^[0-9+\-\s()]{7,20}$")]
+    public string EmergencyContactPhone { get; init; } = string.Empty;
+
+    [Required, StringLength(400, MinimumLength = 5)]
+    public string CurrentAddress { get; init; } = string.Empty;
+
+    [Required, StringLength(400, MinimumLength = 5)]
+    public string PermanentAddress { get; init; } = string.Empty;
+
+    [Required, StringLength(100, MinimumLength = 2)]
+    public string City { get; init; } = string.Empty;
+
+    [Required, StringLength(100, MinimumLength = 2)]
+    public string Country { get; init; } = string.Empty;
+
+    [Range(1, int.MaxValue)]
+    public int DepartmentId { get; init; }
+
+    [Range(1, int.MaxValue)]
+    public int DesignationId { get; init; }
+
+    public int? ReportingManagerId { get; init; }
+
+    [Required, StringLength(30)]
+    public string EmploymentType { get; init; } = string.Empty;
+
+    public DateOnly JoiningDate { get; init; }
+    public DateOnly? ProbationEndDate { get; init; }
+
+    [Required, StringLength(30)]
+    public string EmploymentStatus { get; init; } = "Active";
+
+    [Required, StringLength(120, MinimumLength = 2)]
+    public string BankName { get; init; } = string.Empty;
+
+    [StringLength(30)]
+    public string? BankBranchCode { get; init; }
+
+    [Required, StringLength(150, MinimumLength = 2)]
+    public string BankAccountTitle { get; init; } = string.Empty;
+
+    [Required, StringLength(34, MinimumLength = 8), RegularExpression(@"^[A-Za-z0-9\-\s]{8,34}$")]
+    public string BankAccountNumber { get; init; } = string.Empty;
+
+    [Range(0, 100000000)]
+    public decimal BasicSalary { get; init; }
+
+    [Range(0, 50000000)]
+    public decimal Allowances { get; init; }
+
+    [Required, StringLength(30)]
+    public string TaxStatus { get; init; } = "Filer";
+
+    [RegularExpression(@"^[0-9\-]{7,15}$")]
+    public string? NTN { get; init; }
+
+    public bool CreateUserAccount { get; init; }
+
+    [StringLength(128, MinimumLength = 8)]
+    public string? InitialPassword { get; init; }
+}
+
+public sealed record UpdateEmployeeRequest
+{
+    [Required, StringLength(150, MinimumLength = 2)]
+    public string FullName { get; init; } = string.Empty;
+
+    [Required, StringLength(150, MinimumLength = 2)]
+    public string FatherOrSpouseName { get; init; } = string.Empty;
+
+    [Required, StringLength(15, MinimumLength = 15), RegularExpression("^[0-9]{5}-[0-9]{7}-[0-9]{1}$")]
+    public string CNIC { get; init; } = string.Empty;
+
+    public DateOnly DateOfBirth { get; init; }
+
+    [Required, StringLength(20)]
+    public string Gender { get; init; } = string.Empty;
+
+    [Required, StringLength(20)]
+    public string MaritalStatus { get; init; } = string.Empty;
+
+    [StringLength(10)]
+    public string? BloodGroup { get; init; }
+
+    [StringLength(500)]
+    public string? ProfilePhotoUrl { get; init; }
+
+    [EmailAddress, StringLength(150)]
+    public string? PersonalEmail { get; init; }
+
+    [Required, EmailAddress, StringLength(150)]
+    public string OfficialEmail { get; init; } = string.Empty;
+
+    [Required, StringLength(20, MinimumLength = 7), RegularExpression(@"^[0-9+\-\s()]{7,20}$")]
+    public string PhoneNumber { get; init; } = string.Empty;
+
+    [Required, StringLength(150, MinimumLength = 2)]
+    public string EmergencyContactName { get; init; } = string.Empty;
+
+    [Required, StringLength(20, MinimumLength = 7), RegularExpression(@"^[0-9+\-\s()]{7,20}$")]
+    public string EmergencyContactPhone { get; init; } = string.Empty;
+
+    [Required, StringLength(400, MinimumLength = 5)]
+    public string CurrentAddress { get; init; } = string.Empty;
+
+    [Required, StringLength(400, MinimumLength = 5)]
+    public string PermanentAddress { get; init; } = string.Empty;
+
+    [Required, StringLength(100, MinimumLength = 2)]
+    public string City { get; init; } = string.Empty;
+
+    [Required, StringLength(100, MinimumLength = 2)]
+    public string Country { get; init; } = string.Empty;
+
+    [Range(1, int.MaxValue)]
+    public int DepartmentId { get; init; }
+
+    [Range(1, int.MaxValue)]
+    public int DesignationId { get; init; }
+
+    public int? ReportingManagerId { get; init; }
+
+    [Required, StringLength(30)]
+    public string EmploymentType { get; init; } = string.Empty;
+
+    public DateOnly JoiningDate { get; init; }
+    public DateOnly? ProbationEndDate { get; init; }
+
+    [Required, StringLength(30)]
+    public string EmploymentStatus { get; init; } = "Active";
+
+    [Required, StringLength(120, MinimumLength = 2)]
+    public string BankName { get; init; } = string.Empty;
+
+    [StringLength(30)]
+    public string? BankBranchCode { get; init; }
+
+    [Required, StringLength(150, MinimumLength = 2)]
+    public string BankAccountTitle { get; init; } = string.Empty;
+
+    [Required, StringLength(34, MinimumLength = 8), RegularExpression(@"^[A-Za-z0-9\-\s]{8,34}$")]
+    public string BankAccountNumber { get; init; } = string.Empty;
+
+    [Range(0, 100000000)]
+    public decimal BasicSalary { get; init; }
+
+    [Range(0, 50000000)]
+    public decimal Allowances { get; init; }
+
+    [Required, StringLength(30)]
+    public string TaxStatus { get; init; } = "Filer";
+
+    [RegularExpression(@"^[0-9\-]{7,15}$")]
+    public string? NTN { get; init; }
+}
+
+public sealed record UpdateOwnProfileRequest
+{
+    [Required, StringLength(20, MinimumLength = 7), RegularExpression(@"^[0-9+\-\s()]{7,20}$")]
+    public string PhoneNumber { get; init; } = string.Empty;
+
+    [Required, StringLength(400, MinimumLength = 5)]
+    public string CurrentAddress { get; init; } = string.Empty;
+}

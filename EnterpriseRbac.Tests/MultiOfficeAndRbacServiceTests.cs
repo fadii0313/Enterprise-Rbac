@@ -66,8 +66,8 @@ public sealed class MultiOfficeAndRbacServiceTests
 
         var svc = new OfficeService(db, saCtx);
 
-        var hq = await svc.CreateAsync(new CreateOfficeRequest("OFF-HQ", "Head Office", "Islamabad", "Pakistan", "G-6", null, null, "Asia/Karachi", "PKR", true), CancellationToken.None);
-        var branch = await svc.CreateAsync(new CreateOfficeRequest("OFF-KHI", "Karachi Branch", "Karachi", "Pakistan", "Clifton", null, null, "Asia/Karachi", "PKR", false), CancellationToken.None);
+        var hq = await svc.CreateAsync(new CreateOfficeRequest { OfficeCode = "OFF-HQ", OfficeName = "Head Office", City = "Islamabad", Country = "Pakistan", Address = "G-6", IsHeadOffice = true }, CancellationToken.None);
+        var branch = await svc.CreateAsync(new CreateOfficeRequest { OfficeCode = "OFF-KHI", OfficeName = "Karachi Branch", City = "Karachi", Country = "Pakistan", Address = "Clifton", IsHeadOffice = false }, CancellationToken.None);
 
         Assert.True(await db.Departments.IgnoreQueryFilters().CountAsync(d => d.OfficeId == branch.OfficeId) >= 3);
         Assert.True(await db.Designations.IgnoreQueryFilters().CountAsync(d => d.OfficeId == branch.OfficeId) >= 4);
@@ -185,7 +185,7 @@ public sealed class MultiOfficeAndRbacServiceTests
 
         var authSvc = new AuthService(db, new JwtTokenService(config), new StubPageService(), saCtx, new AuditLogService(db, saCtx));
 
-        var (_, refresh1, _) = await authSvc.LoginAsync(new LoginRequest("sa@enterprise.local", "Admin@12345!"), CancellationToken.None);
+        var (_, refresh1, _) = await authSvc.LoginAsync(new LoginRequest { Email = "sa@enterprise.local", Password = "Admin@12345!" }, CancellationToken.None);
         var (_, refresh2, _) = await authSvc.RefreshAsync(refresh1, CancellationToken.None);
 
         // Replaying refresh1 (already rotated) must trigger theft detection and revoke refresh2 as well!
@@ -227,9 +227,9 @@ public sealed class MultiOfficeAndRbacServiceTests
 
         // Pay-wise validation: deductions > earnings must fail
         await Assert.ThrowsAsync<DomainValidationException>(() =>
-            payrollSvc.GenerateAsync(new GeneratePayrollScheduleRequest(2026, 12, "Specific", emp.EmployeeId, 0m, 200000m), CancellationToken.None));
+            payrollSvc.GenerateAsync(new GeneratePayrollScheduleRequest { PayYear = 2026, PayMonth = 12, Scope = "Specific", EmployeeId = emp.EmployeeId, Bonus = 0m, Deductions = 200000m }, CancellationToken.None));
 
-        var list = await payrollSvc.GenerateAsync(new GeneratePayrollScheduleRequest(2026, 12, "All", null, 5000m, 1000m), CancellationToken.None);
+        var list = await payrollSvc.GenerateAsync(new GeneratePayrollScheduleRequest { PayYear = 2026, PayMonth = 12, Scope = "All", Bonus = 5000m, Deductions = 1000m }, CancellationToken.None);
         Assert.Single(list);
         Assert.False(list[0].SlipGenerated);
         Assert.False(list[0].EmailGenerated);

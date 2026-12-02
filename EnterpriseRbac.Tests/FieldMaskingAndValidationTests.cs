@@ -36,14 +36,37 @@ public sealed class FieldMaskingAndValidationTests
     public void CreateEmployeeValidator_ShouldEnforceCnicFormat(string cnic, bool expectedValid)
     {
         var validator = new CreateEmployeeValidator();
-        var req = new CreateEmployeeRequest(
-            1, "EMP-001", "Test User", "Father Name", cnic,
-            new DateOnly(1995, 1, 1), "Male", "Single", null, null, null,
-            "user@enterprise.local", "+92-300-1234567", "Emergency", "+92-300-7654321",
-            "Current Addr", "Permanent Addr", "Islamabad", "Pakistan",
-            1, 1, null, "Full-Time", new DateOnly(2024, 1, 1), null, "Active",
-            "Meezan Bank", "0301", "Test User", "PK36MEZN0003010104567890",
-            100000m, 20000m, "Filer", null, false, null);
+        var req = new CreateEmployeeRequest
+        {
+            OfficeId = 1,
+            EmployeeCode = "EMP-001",
+            FullName = "Test User",
+            FatherOrSpouseName = "Father Name",
+            CNIC = cnic,
+            DateOfBirth = new DateOnly(1995, 1, 1),
+            Gender = "Male",
+            MaritalStatus = "Single",
+            OfficialEmail = "user@enterprise.local",
+            PhoneNumber = "+92-300-1234567",
+            EmergencyContactName = "Emergency",
+            EmergencyContactPhone = "+92-300-7654321",
+            CurrentAddress = "Current Addr",
+            PermanentAddress = "Permanent Addr",
+            City = "Islamabad",
+            Country = "Pakistan",
+            DepartmentId = 1,
+            DesignationId = 1,
+            EmploymentType = "Full-Time",
+            JoiningDate = new DateOnly(2024, 1, 1),
+            EmploymentStatus = "Active",
+            BankName = "Meezan Bank",
+            BankBranchCode = "0301",
+            BankAccountTitle = "Test User",
+            BankAccountNumber = "PK36MEZN0003010104567890",
+            BasicSalary = 100000m,
+            Allowances = 20000m,
+            TaxStatus = "Filer"
+        };
 
         var result = validator.Validate(req);
         Assert.Equal(expectedValid, result.IsValid);
@@ -66,7 +89,7 @@ public sealed class FieldMaskingAndValidationTests
     public void CreateOfficeValidator_ShouldRejectInvalidOfficeCode()
     {
         var validator = new CreateOfficeValidator();
-        var req = new CreateOfficeRequest("INVALID CODE!", "Test", "City", "Country", "Addr", null, null, "Asia/Karachi", "PKR", false);
+        var req = new CreateOfficeRequest { OfficeCode = "INVALID CODE!", OfficeName = "Test", City = "City", Country = "Country", Address = "Addr" };
         Assert.False(validator.Validate(req).IsValid);
     }
 }

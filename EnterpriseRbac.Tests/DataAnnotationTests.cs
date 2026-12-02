@@ -17,13 +17,36 @@ public sealed class DataAnnotationTests
     [Fact]
     public void CreateEmployeeRequest_DataAnnotations_ShouldCatchInvalidPhoneAndCnic()
     {
-        var invalid = new CreateEmployeeRequest(
-            1, "EMP-01", "Ali Khan", "Khan", "BAD-CNIC",
-            new DateOnly(1995, 1, 1), "Male", "Single", null, null, null,
-            "ali@enterprise.local", "123", "Emergency", "456",
-            "Addr 1", "Addr 2", "ISB", "PK", 1, 1, null, "Full-Time",
-            new DateOnly(2024, 1, 1), null, "Active", "Meezan", "0301",
-            "Ali Khan", "1234", -500m, 0m, "Filer", null, false, null);
+        var invalid = new CreateEmployeeRequest
+        {
+            OfficeId = 1,
+            EmployeeCode = "EMP-01",
+            FullName = "Ali Khan",
+            FatherOrSpouseName = "Khan",
+            CNIC = "BAD-CNIC",
+            DateOfBirth = new DateOnly(1995, 1, 1),
+            Gender = "Male",
+            MaritalStatus = "Single",
+            OfficialEmail = "ali@enterprise.local",
+            PhoneNumber = "123",
+            EmergencyContactName = "Emergency",
+            EmergencyContactPhone = "456",
+            CurrentAddress = "Addr 1",
+            PermanentAddress = "Addr 2",
+            City = "ISB",
+            Country = "PK",
+            DepartmentId = 1,
+            DesignationId = 1,
+            EmploymentType = "Full-Time",
+            JoiningDate = new DateOnly(2024, 1, 1),
+            EmploymentStatus = "Active",
+            BankName = "Meezan",
+            BankAccountTitle = "Ali Khan",
+            BankAccountNumber = "1234",
+            BasicSalary = -500m,
+            Allowances = 0m,
+            TaxStatus = "Filer"
+        };
 
         var errors = Validate(invalid);
         Assert.Contains(errors, e => e.MemberNames.Contains(nameof(CreateEmployeeRequest.CNIC)));
@@ -35,10 +58,10 @@ public sealed class DataAnnotationTests
     [Fact]
     public void UpdateOwnProfileRequest_DataAnnotations_ShouldPassValidAndRejectShortPhone()
     {
-        var valid = new UpdateOwnProfileRequest("+92-300-5550101", "House 12, F-8/3, Islamabad");
+        var valid = new UpdateOwnProfileRequest { PhoneNumber = "+92-300-5550101", CurrentAddress = "House 12, F-8/3, Islamabad" };
         Assert.Empty(Validate(valid));
 
-        var invalid = new UpdateOwnProfileRequest("123", "abc");
+        var invalid = new UpdateOwnProfileRequest { PhoneNumber = "123", CurrentAddress = "abc" };
         var errors = Validate(invalid);
         Assert.Contains(errors, e => e.MemberNames.Contains(nameof(UpdateOwnProfileRequest.PhoneNumber)));
         Assert.Contains(errors, e => e.MemberNames.Contains(nameof(UpdateOwnProfileRequest.CurrentAddress)));
@@ -47,20 +70,20 @@ public sealed class DataAnnotationTests
     [Fact]
     public void GeneratePayrollScheduleRequest_DataAnnotations_ShouldEnforceMonthAndScope()
     {
-        var invalid = new GeneratePayrollScheduleRequest(2026, 13, "InvalidScope", null, -10m, 0m);
+        var invalid = new GeneratePayrollScheduleRequest { PayYear = 2026, PayMonth = 13, Scope = "InvalidScope", Bonus = -10m, Deductions = 0m };
         var errors = Validate(invalid);
         Assert.Contains(errors, e => e.MemberNames.Contains(nameof(GeneratePayrollScheduleRequest.PayMonth)));
         Assert.Contains(errors, e => e.MemberNames.Contains(nameof(GeneratePayrollScheduleRequest.Scope)));
         Assert.Contains(errors, e => e.MemberNames.Contains(nameof(GeneratePayrollScheduleRequest.Bonus)));
 
-        var valid = new GeneratePayrollScheduleRequest(2026, 12, "All", null, 5000m, 0m);
+        var valid = new GeneratePayrollScheduleRequest { PayYear = 2026, PayMonth = 12, Scope = "All", Bonus = 5000m, Deductions = 0m };
         Assert.Empty(Validate(valid));
     }
 
     [Fact]
     public void CreateOfficeRequest_DataAnnotations_ShouldValidateRequiredFields()
     {
-        var invalid = new CreateOfficeRequest("!", "", "I", "P", "A", null, "not-an-email", "Asia/Karachi", "PK", false);
+        var invalid = new CreateOfficeRequest { OfficeCode = "!", OfficeName = "", City = "I", Country = "P", Address = "A", Email = "not-an-email", CurrencyCode = "PK" };
         var errors = Validate(invalid);
         Assert.NotEmpty(errors);
     }

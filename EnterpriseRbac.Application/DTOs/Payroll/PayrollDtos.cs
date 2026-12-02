@@ -28,25 +28,46 @@ public sealed record PayrollScheduleDto(
     string PaymentStatus
 );
 
-public sealed record GeneratePayrollScheduleRequest(
-    [property: Range(2020, 2100)] int PayYear,
-    [property: Range(1, 12)] int PayMonth,
-    [property: Required, RegularExpression("^(All|Specific)$")] string Scope, // "All" or "Specific"
-    int? EmployeeId,
-    [property: Range(0, 50000000)] decimal Bonus,
-    [property: Range(0, 50000000)] decimal Deductions
-);
+public sealed record GeneratePayrollScheduleRequest
+{
+    [Range(2020, 2100)]
+    public int PayYear { get; init; }
 
-public sealed record UpdatePayrollAdjustmentsRequest(
-    [property: Range(0, 50000000)] decimal Bonus,
-    [property: Range(0, 50000000)] decimal Deductions,
-    [property: Required, RegularExpression("^(Scheduled|Processed|Paid)$")] string PaymentStatus
-);
+    [Range(1, 12)]
+    public int PayMonth { get; init; }
 
-public sealed record BulkPayrollActionRequest(
-    [property: Range(2020, 2100)] int PayYear,
-    [property: Range(1, 12)] int PayMonth
-);
+    [Required, RegularExpression("^(All|Specific)$")]
+    public string Scope { get; init; } = "All";
+
+    public int? EmployeeId { get; init; }
+
+    [Range(0, 50000000)]
+    public decimal Bonus { get; init; }
+
+    [Range(0, 50000000)]
+    public decimal Deductions { get; init; }
+}
+
+public sealed record UpdatePayrollAdjustmentsRequest
+{
+    [Range(0, 50000000)]
+    public decimal Bonus { get; init; }
+
+    [Range(0, 50000000)]
+    public decimal Deductions { get; init; }
+
+    [Required, RegularExpression("^(Scheduled|Processed|Paid)$")]
+    public string PaymentStatus { get; init; } = "Scheduled";
+}
+
+public sealed record BulkPayrollActionRequest
+{
+    [Range(2020, 2100)]
+    public int PayYear { get; init; }
+
+    [Range(1, 12)]
+    public int PayMonth { get; init; }
+}
 
 public sealed record GeneratedEmailPreviewDto(
     int PayrollScheduleId,
