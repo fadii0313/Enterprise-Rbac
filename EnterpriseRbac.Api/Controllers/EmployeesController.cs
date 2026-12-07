@@ -2,6 +2,7 @@ using EnterpriseRbac.Api.Security;
 using EnterpriseRbac.Application.DTOs.Common;
 using EnterpriseRbac.Application.DTOs.Employees;
 using EnterpriseRbac.Application.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace EnterpriseRbac.Api.Controllers;
@@ -94,5 +95,32 @@ public sealed class EmployeesController(IEmployeeService employeeService) : Cont
     {
         var bytes = await employeeService.ExportCsvAsync(search, departmentId, status, ct);
         return File(bytes, "text/csv", $"employees-{DateTime.UtcNow:yyyyMMdd-HHmm}.csv");
+    }
+
+    [Authorize(Roles = "SuperAdmin")]
+    [HttpGet("import-template")]
+    public async Task<IActionResult> DownloadImportTemplate(CancellationToken ct)
+    {
+        var bytes = await employeeService.GenerateExcelTemplateAsync(ct);
+        return File(
+            bytes,
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "PPRA-Employee-Import-Template.xlsx");
+    }
+
+    [Authorize(Roles = "SuperAdmin")]
+    [HttpPost("import-excel")]
+    [RequestSizeLimit(5 * 1024 * 1024)]
+    public async Task<ActionResult<EmployeeExcelImportResultDto>> ImportExcel(IFormFile file, CancellationToken ct)
+    {
+        if (file is null || file.Length == 0)
+            return BadRequest(new ProblemDetails { Status = 400, Title = "Bad Request", Detail = "No Excel file uploaded." });
+
+        var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
+        if (ext != ".xlsx")
+            return BadRequest(new ProblemDetails { Status = 400, Title = "Bad Request", Detail = "Only .xlsx Excel files are supported." });
+
+        await using var stream = file.OpenReadStream();
+        return Ok(await employeeService.ImportFromExcelAsync(stream, ct));
     }
 }

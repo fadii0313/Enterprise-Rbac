@@ -13,6 +13,7 @@ public static class DbSeeder
 
         await db.Database.EnsureCreatedAsync();
         await EnsureStoredProcedureAsync(db);
+        await EnsureAttendanceTableAsync(db);
 
         // 1. Fixed 3 Roles
         if (!await db.Roles.AnyAsync())
@@ -98,8 +99,9 @@ public static class DbSeeder
             var dash = new Page { PageKey = "dashboard", PageTitle = "Dashboard", RoutePath = "/dashboard", IconName = "LayoutDashboard", DisplayOrder = 1, IsMenuVisible = true };
             var hr = new Page { PageKey = "hr", PageTitle = "Human Resources", RoutePath = null, IconName = "Users", DisplayOrder = 2, IsMenuVisible = true };
             var self = new Page { PageKey = "self_service", PageTitle = "My Profile", RoutePath = "/my-profile", IconName = "UserCircle", DisplayOrder = 3, IsMenuVisible = true };
-            var admin = new Page { PageKey = "admin", PageTitle = "Administration", RoutePath = null, IconName = "ShieldCheck", DisplayOrder = 4, IsMenuVisible = true };
-            db.Pages.AddRange(dash, hr, self, admin);
+            var users = new Page { PageKey = "admin.users", PageTitle = "User Management", RoutePath = "/admin/users", IconName = "KeyRound", DisplayOrder = 4, IsMenuVisible = true };
+            var admin = new Page { PageKey = "admin", PageTitle = "Administration", RoutePath = null, IconName = "ShieldCheck", DisplayOrder = 5, IsMenuVisible = true };
+            db.Pages.AddRange(dash, hr, self, users, admin);
             await db.SaveChangesAsync();
 
             var emp = new Page { ParentPageId = hr.PageId, PageKey = "hr.employees", PageTitle = "Employees", RoutePath = "/employees", IconName = "UserCheck", DisplayOrder = 1, IsMenuVisible = true };
@@ -108,12 +110,11 @@ public static class DbSeeder
             var payroll = new Page { ParentPageId = hr.PageId, PageKey = "hr.payroll", PageTitle = "Monthly Payroll", RoutePath = "/payroll", IconName = "Landmark", DisplayOrder = 4, IsMenuVisible = true };
 
             var offices = new Page { ParentPageId = admin.PageId, PageKey = "admin.offices", PageTitle = "Offices", RoutePath = "/admin/offices", IconName = "Building", DisplayOrder = 1, IsMenuVisible = true };
-            var users = new Page { ParentPageId = admin.PageId, PageKey = "admin.users", PageTitle = "Users", RoutePath = "/admin/users", IconName = "KeyRound", DisplayOrder = 2, IsMenuVisible = true };
-            var pages = new Page { ParentPageId = admin.PageId, PageKey = "admin.pages", PageTitle = "Page Tree", RoutePath = "/admin/pages", IconName = "FolderTree", DisplayOrder = 3, IsMenuVisible = true };
-            var perms = new Page { ParentPageId = admin.PageId, PageKey = "admin.permissions", PageTitle = "Role Permissions", RoutePath = "/admin/permissions", IconName = "Lock", DisplayOrder = 4, IsMenuVisible = true };
-            var audit = new Page { ParentPageId = admin.PageId, PageKey = "admin.audit", PageTitle = "Audit Logs", RoutePath = "/admin/audit-logs", IconName = "FileSearch", DisplayOrder = 5, IsMenuVisible = true };
+            var pages = new Page { ParentPageId = admin.PageId, PageKey = "admin.pages", PageTitle = "Page Tree", RoutePath = "/admin/pages", IconName = "FolderTree", DisplayOrder = 2, IsMenuVisible = true };
+            var perms = new Page { ParentPageId = admin.PageId, PageKey = "admin.permissions", PageTitle = "Role Permissions", RoutePath = "/admin/permissions", IconName = "Lock", DisplayOrder = 3, IsMenuVisible = true };
+            var audit = new Page { ParentPageId = admin.PageId, PageKey = "admin.audit", PageTitle = "Audit Logs", RoutePath = "/admin/audit-logs", IconName = "FileSearch", DisplayOrder = 4, IsMenuVisible = true };
 
-            db.Pages.AddRange(emp, dept, desig, payroll, offices, users, pages, perms, audit);
+            db.Pages.AddRange(emp, dept, desig, payroll, offices, pages, perms, audit);
             await db.SaveChangesAsync();
 
             db.Pages.AddRange(
@@ -213,6 +214,98 @@ public static class DbSeeder
             );
             await db.SaveChangesAsync();
         }
+
+        await EnsureEmployeeSelfServicePagesAsync(db);
+    }
+
+    private static async Task EnsureEmployeeSelfServicePagesAsync(AppDbContext db)
+    {
+        var selfParent = await db.Pages.IgnoreQueryFilters().FirstOrDefaultAsync(p => !p.IsDeleted && p.PageKey == "self_service");
+        var parentId = selfParent?.PageId;
+
+        var desiredPages = new[]
+        {
+            new { Key = "self_service.payslips", Title = "My Pay Slips", Route = "/my-payslips", Icon = "Receipt", Order = 1 },
+            new { Key = "self_service.attendance", Title = "Attendance", Route = "/attendance", Icon = "CalendarCheck", Order = 2 },
+        };
+
+        var addedPages = new List<Page>();
+        foreach (var item in desiredPages)
+        {
+            var exists = await db.Pages.IgnoreQueryFilters().AnyAsync(p => !p.IsDeleted && p.PageKey == item.Key);
+            if (!exists)
+            {
+                var p = new Page
+                {
+                    ParentPageId = parentId,
+                    PageKey = item.Key,
+                    PageTitle = item.Title,
+                    RoutePath = item.Route,
+                    IconName = item.Icon,
+                    DisplayOrder = item.Order,
+                    IsActive = true,
+                    IsMenuVisible = true
+                };
+                db.Pages.Add(p);
+                addedPages.Add(p);
+            }
+        }
+
+        if (addedPages.Count > 0)
+        {
+            await db.SaveChangesAsync();
+            var officeIds = await db.Offices.IgnoreQueryFilters().Where(o => !o.IsDeleted).Select(o => o.OfficeId).ToListAsync();
+            foreach (var p in addedPages)
+            {
+                db.RolePagePermissions.Add(new RolePagePermission
+                {
+                    OfficeId = null, RoleId = 1, PageId = p.PageId,
+                    CanView = true, CanCreate = true, CanEdit = true, CanDelete = true, CanExport = true
+                });
+
+                foreach (var oid in officeIds)
+                {
+                    db.RolePagePermissions.Add(new RolePagePermission
+                    {
+                        OfficeId = oid, RoleId = 2, PageId = p.PageId,
+                        CanView = true, CanCreate = true, CanEdit = true, CanDelete = false, CanExport = true
+                    });
+                    db.RolePagePermissions.Add(new RolePagePermission
+                    {
+                        OfficeId = oid, RoleId = 3, PageId = p.PageId,
+                        CanView = true, CanCreate = p.PageKey == "self_service.attendance", CanEdit = false, CanDelete = false, CanExport = p.PageKey == "self_service.payslips"
+                    });
+                }
+            }
+            await db.SaveChangesAsync();
+        }
+    }
+
+    private static async Task EnsureAttendanceTableAsync(AppDbContext db)
+    {
+        if (!db.Database.IsSqlServer()) return;
+        const string sql = """
+            IF OBJECT_ID(N'dbo.AttendanceRecords', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.AttendanceRecords (
+                    AttendanceId INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_AttendanceRecords PRIMARY KEY,
+                    OfficeId INT NOT NULL CONSTRAINT FK_AttendanceRecords_Offices FOREIGN KEY REFERENCES dbo.Offices(OfficeId),
+                    EmployeeId INT NOT NULL CONSTRAINT FK_AttendanceRecords_Employees FOREIGN KEY REFERENCES dbo.Employees(EmployeeId),
+                    AttendanceDate DATE NOT NULL,
+                    CheckInUtc DATETIME2 NULL,
+                    CheckOutUtc DATETIME2 NULL,
+                    Status NVARCHAR(30) NOT NULL,
+                    Remarks NVARCHAR(300) NULL,
+                    CreatedAt DATETIME2 NOT NULL CONSTRAINT DF_AttendanceRecords_CreatedAt DEFAULT SYSUTCDATETIME(),
+                    CreatedBy INT NULL,
+                    UpdatedAt DATETIME2 NULL,
+                    UpdatedBy INT NULL,
+                    IsDeleted BIT NOT NULL CONSTRAINT DF_AttendanceRecords_IsDeleted DEFAULT 0
+                );
+                CREATE UNIQUE INDEX IX_AttendanceRecords_EmployeeId_AttendanceDate ON dbo.AttendanceRecords(EmployeeId, AttendanceDate);
+            END
+            """;
+        await db.Database.ExecuteSqlRawAsync(sql);
     }
 
     private static async Task EnsureStoredProcedureAsync(AppDbContext db)

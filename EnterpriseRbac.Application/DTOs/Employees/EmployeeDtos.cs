@@ -271,3 +271,10 @@ public sealed record UpdateOwnProfileRequest
     [Required, StringLength(400, MinimumLength = 5)]
     public string CurrentAddress { get; init; } = string.Empty;
 }
+
+public sealed record EmployeeExcelImportResultDto(
+    int ImportedCount,
+    int SkippedCount,
+    IReadOnlyList<string> Errors,
+    IReadOnlyList<EmployeeListItemDto> ImportedEmployees
+);

@@ -1,4 +1,5 @@
 using System.Data;
+using ClosedXML.Excel;
 using Dapper;
 using EnterpriseRbac.Application.DTOs.Auth;
 using EnterpriseRbac.Application.DTOs.Common;
@@ -44,6 +45,36 @@ public sealed class PageService(AppDbContext db, IConfiguration configuration, I
             .ThenBy(p => p.DisplayOrder)
             .Select(p => new PageDto(p.PageId, p.ParentPageId, p.PageKey, p.PageTitle, p.RoutePath, p.IconName, p.DisplayOrder, p.IsActive, p.IsMenuVisible))
             .ToListAsync(ct);
+    }
+
+    public async Task<PagedResult<PageDto>> GetPagedAsync(int page, int pageSize, string? search, bool? isActive, CancellationToken ct)
+    {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+
+        var query = db.Pages.AsNoTracking().AsQueryable();
+        if (isActive.HasValue)
+            query = query.Where(p => p.IsActive == isActive.Value);
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLower();
+            query = query.Where(p =>
+                p.PageKey.ToLower().Contains(term) ||
+                p.PageTitle.ToLower().Contains(term) ||
+                (p.RoutePath != null && p.RoutePath.ToLower().Contains(term)));
+        }
+
+        var total = await query.CountAsync(ct);
+        var items = await query
+            .OrderBy(p => p.ParentPageId)
+            .ThenBy(p => p.DisplayOrder)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(p => new PageDto(p.PageId, p.ParentPageId, p.PageKey, p.PageTitle, p.RoutePath, p.IconName, p.DisplayOrder, p.IsActive, p.IsMenuVisible))
+            .ToListAsync(ct);
+
+        return new PagedResult<PageDto> { Items = items, TotalCount = total, Page = page, PageSize = pageSize };
     }
 
     public async Task<PageDto> CreateAsync(CreatePageRequest request, CancellationToken ct)
@@ -307,7 +338,7 @@ public sealed class PermissionService(AppDbContext db, IOfficeContext officeCont
 
 public sealed class UserService(AppDbContext db, IOfficeContext officeContext) : IUserService
 {
-    public async Task<PagedResult<UserDto>> GetPagedAsync(int page, int pageSize, string? search, CancellationToken ct)
+    public async Task<PagedResult<UserDto>> GetPagedAsync(int page, int pageSize, string? search, CancellationToken ct, bool? isActive = null)
     {
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
@@ -318,6 +349,9 @@ public sealed class UserService(AppDbContext db, IOfficeContext officeContext) :
             .Include(u => u.Role)
             .AsQueryable();
 
+        if (isActive.HasValue)
+            query = query.Where(u => u.IsActive == isActive.Value);
+
         if (!string.IsNullOrWhiteSpace(search))
         {
             var term = search.Trim().ToLower();
@@ -325,13 +359,33 @@ public sealed class UserService(AppDbContext db, IOfficeContext officeContext) :
         }
 
         var total = await query.CountAsync(ct);
-        var items = await query
+        var userRows = await query
             .OrderBy(u => u.RoleId)
             .ThenBy(u => u.FullName)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .Select(u => new UserDto(u.UserId, u.OfficeId, u.Office.OfficeName, u.RoleId, u.Role.RoleName, u.Email, u.FullName, u.IsActive, u.LastLoginAt, u.CreatedAt))
             .ToListAsync(ct);
+
+        var userIds = userRows.Select(u => u.UserId).ToList();
+        var linkedEmps = userIds.Count == 0
+            ? new Dictionary<int, (int EmployeeId, string EmployeeCode, string FullName)>()
+            : (await db.Employees.IgnoreQueryFilters().AsNoTracking()
+                .Where(e => !e.IsDeleted && e.UserId.HasValue && userIds.Contains(e.UserId.Value))
+                .Select(e => new { UserId = e.UserId!.Value, e.EmployeeId, e.EmployeeCode, e.FullName })
+                .ToListAsync(ct))
+                .GroupBy(e => e.UserId)
+                .ToDictionary(g => g.Key, g => (g.First().EmployeeId, g.First().EmployeeCode, g.First().FullName));
+
+        var items = userRows.Select(u =>
+        {
+            var hasEmp = linkedEmps.TryGetValue(u.UserId, out var emp);
+            return new UserDto(
+                u.UserId, u.OfficeId, u.Office.OfficeName, u.RoleId, u.Role.RoleName,
+                u.Email, u.FullName, u.IsActive, u.LastLoginAt, u.CreatedAt,
+                hasEmp ? emp.EmployeeId : null,
+                hasEmp ? emp.EmployeeCode : null,
+                hasEmp ? emp.FullName : null);
+        }).ToList();
 
         return new PagedResult<UserDto> { Items = items, TotalCount = total, Page = page, PageSize = pageSize };
     }
@@ -345,7 +399,15 @@ public sealed class UserService(AppDbContext db, IOfficeContext officeContext) :
         if (!officeContext.IsSuperAdmin && u.OfficeId != officeContext.UserOfficeId)
             throw new ForbiddenException("Cross-office access is prohibited.");
 
-        return new UserDto(u.UserId, u.OfficeId, u.Office.OfficeName, u.RoleId, u.Role.RoleName, u.Email, u.FullName, u.IsActive, u.LastLoginAt, u.CreatedAt);
+        var emp = await db.Employees.IgnoreQueryFilters().AsNoTracking()
+            .Where(e => !e.IsDeleted && e.UserId == u.UserId)
+            .Select(e => new { e.EmployeeId, e.EmployeeCode, e.FullName })
+            .FirstOrDefaultAsync(ct);
+
+        return new UserDto(
+            u.UserId, u.OfficeId, u.Office.OfficeName, u.RoleId, u.Role.RoleName,
+            u.Email, u.FullName, u.IsActive, u.LastLoginAt, u.CreatedAt,
+            emp?.EmployeeId, emp?.EmployeeCode, emp?.FullName);
     }
 
     public async Task<UserDto> CreateAsync(CreateUserRequest request, CancellationToken ct)
@@ -369,11 +431,23 @@ public sealed class UserService(AppDbContext db, IOfficeContext officeContext) :
             FullName = request.FullName.Trim(),
             PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password),
             SecurityStamp = Guid.NewGuid(),
-            IsActive = true
+            IsActive = true,
+            MustChangePassword = true
         };
 
         db.Users.Add(user);
         await db.SaveChangesAsync(ct);
+
+        if (request.EmployeeId.HasValue && request.EmployeeId.Value > 0)
+        {
+            var emp = await db.Employees.IgnoreQueryFilters()
+                .FirstOrDefaultAsync(e => !e.IsDeleted && e.EmployeeId == request.EmployeeId.Value, ct)
+                ?? throw new NotFoundException($"Employee {request.EmployeeId.Value} not found.");
+            if (!officeContext.IsSuperAdmin && emp.OfficeId != officeContext.UserOfficeId)
+                throw new ForbiddenException("Cross-office employee linking is prohibited.");
+            emp.UserId = user.UserId;
+            await db.SaveChangesAsync(ct);
+        }
 
         return await GetByIdAsync(user.UserId, ct);
     }
@@ -402,12 +476,36 @@ public sealed class UserService(AppDbContext db, IOfficeContext officeContext) :
         user.IsActive = request.IsActive;
 
         if (!string.IsNullOrWhiteSpace(request.NewPassword))
+        {
             user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
+            user.MustChangePassword = true;
+        }
 
         if (securityChanged)
             user.SecurityStamp = Guid.NewGuid();
 
         await db.SaveChangesAsync(ct);
+
+        if (request.EmployeeId.HasValue)
+        {
+            var prevLinked = await db.Employees.IgnoreQueryFilters()
+                .Where(e => !e.IsDeleted && e.UserId == user.UserId)
+                .ToListAsync(ct);
+            foreach (var p in prevLinked) p.UserId = null;
+
+            if (request.EmployeeId.Value > 0)
+            {
+                var emp = await db.Employees.IgnoreQueryFilters()
+                    .FirstOrDefaultAsync(e => !e.IsDeleted && e.EmployeeId == request.EmployeeId.Value, ct)
+                    ?? throw new NotFoundException($"Employee {request.EmployeeId.Value} not found.");
+                if (!officeContext.IsSuperAdmin && emp.OfficeId != officeContext.UserOfficeId)
+                    throw new ForbiddenException("Cross-office employee linking is prohibited.");
+                emp.UserId = user.UserId;
+            }
+
+            await db.SaveChangesAsync(ct);
+        }
+
         return await GetByIdAsync(user.UserId, ct);
     }
 
@@ -431,11 +529,9 @@ public sealed class UserService(AppDbContext db, IOfficeContext officeContext) :
 
 public sealed class AuditLogService(AppDbContext db, IOfficeContext officeContext) : IAuditLogService
 {
-    public async Task<PagedResult<AuditLogDto>> GetPagedAsync(int page, int pageSize, string? entityName, CancellationToken ct)
+    private IQueryable<AuditLog> BuildFilteredQuery(
+        string? entityName, string? action, string? search, int? userId, DateTime? fromUtc, DateTime? toUtc)
     {
-        page = Math.Max(1, page);
-        pageSize = Math.Clamp(pageSize, 1, 100);
-
         var query = db.AuditLogs.AsNoTracking().AsQueryable();
 
         if (!officeContext.IsSuperAdmin)
@@ -446,17 +542,177 @@ public sealed class AuditLogService(AppDbContext db, IOfficeContext officeContex
         if (!string.IsNullOrWhiteSpace(entityName))
             query = query.Where(a => a.EntityName == entityName.Trim());
 
+        if (!string.IsNullOrWhiteSpace(action))
+            query = query.Where(a => a.Action == action.Trim());
+
+        if (userId.HasValue)
+            query = query.Where(a => a.UserId == userId.Value);
+
+        if (fromUtc.HasValue)
+            query = query.Where(a => a.TimestampUtc >= fromUtc.Value);
+
+        if (toUtc.HasValue)
+            query = query.Where(a => a.TimestampUtc <= toUtc.Value);
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLower();
+            var matchingUserIds = db.Users
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .Where(u => u.FullName.ToLower().Contains(term) || u.Email.ToLower().Contains(term))
+                .Select(u => u.UserId);
+
+            query = query.Where(a =>
+                (a.UserEmail != null && a.UserEmail.ToLower().Contains(term)) ||
+                (a.UserId.HasValue && matchingUserIds.Contains(a.UserId.Value)) ||
+                a.Action.ToLower().Contains(term) ||
+                a.EntityName.ToLower().Contains(term) ||
+                (a.EntityId != null && a.EntityId.ToLower().Contains(term)) ||
+                (a.NewValues != null && a.NewValues.ToLower().Contains(term)) ||
+                (a.OldValues != null && a.OldValues.ToLower().Contains(term)) ||
+                (a.IpAddress != null && a.IpAddress.ToLower().Contains(term)));
+        }
+
+        return query;
+    }
+
+    private async Task<List<AuditLogDto>> MapAuditDtosAsync(List<AuditLog> rows, CancellationToken ct)
+    {
+        var userIds = rows.Where(r => r.UserId.HasValue).Select(r => r.UserId!.Value).Distinct().ToList();
+        var userNames = userIds.Count == 0
+            ? new Dictionary<int, string>()
+            : await db.Users
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .Where(u => userIds.Contains(u.UserId))
+                .ToDictionaryAsync(u => u.UserId, u => u.FullName, ct);
+
+        return rows.Select(a => new AuditLogDto(
+            a.AuditLogId,
+            a.OfficeId,
+            a.UserId,
+            a.UserEmail,
+            a.UserId.HasValue && userNames.TryGetValue(a.UserId.Value, out var name) ? name : null,
+            a.Action,
+            a.EntityName,
+            a.EntityId,
+            a.OldValues,
+            a.NewValues,
+            a.IpAddress,
+            a.TimestampUtc)).ToList();
+    }
+
+    public async Task<PagedResult<AuditLogDto>> GetPagedAsync(
+        int page, int pageSize, string? entityName, CancellationToken ct,
+        string? action = null, string? search = null, int? userId = null, DateTime? fromUtc = null, DateTime? toUtc = null)
+    {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 1000);
+
+        var query = BuildFilteredQuery(entityName, action, search, userId, fromUtc, toUtc);
         var total = await query.CountAsync(ct);
-        var items = await query
+        var rows = await query
             .OrderByDescending(a => a.TimestampUtc)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .Select(a => new AuditLogDto(
-                a.AuditLogId, a.OfficeId, a.UserId, a.UserEmail, a.Action,
-                a.EntityName, a.EntityId, a.OldValues, a.NewValues, a.IpAddress, a.TimestampUtc))
             .ToListAsync(ct);
 
+        var items = await MapAuditDtosAsync(rows, ct);
         return new PagedResult<AuditLogDto> { Items = items, TotalCount = total, Page = page, PageSize = pageSize };
+    }
+
+    public async Task<AuditLogFacetsDto> GetFacetsAsync(CancellationToken ct)
+    {
+        var baseQuery = BuildFilteredQuery(null, null, null, null, null, null);
+        var actions = await baseQuery.Select(a => a.Action).Distinct().OrderBy(x => x).ToListAsync(ct);
+        var entities = await baseQuery.Select(a => a.EntityName).Distinct().OrderBy(x => x).ToListAsync(ct);
+        var userIds = await baseQuery.Where(a => a.UserId.HasValue).Select(a => a.UserId!.Value).Distinct().ToListAsync(ct);
+
+        var users = userIds.Count == 0
+            ? new List<AuditUserFacetDto>()
+            : await db.Users.IgnoreQueryFilters().AsNoTracking()
+                .Where(u => userIds.Contains(u.UserId))
+                .OrderBy(u => u.FullName)
+                .Select(u => new AuditUserFacetDto(u.UserId, u.FullName, u.Email))
+                .ToListAsync(ct);
+
+        return new AuditLogFacetsDto(actions, entities, users);
+    }
+
+    public async Task<byte[]> ExportExcelAsync(
+        string? entityName, string? action, string? search, int? userId, DateTime? fromUtc, DateTime? toUtc, CancellationToken ct)
+    {
+        var query = BuildFilteredQuery(entityName, action, search, userId, fromUtc, toUtc);
+        var rows = await query
+            .OrderByDescending(a => a.TimestampUtc)
+            .Take(5000)
+            .ToListAsync(ct);
+
+        var items = await MapAuditDtosAsync(rows, ct);
+
+        using var wb = new XLWorkbook();
+        var ws = wb.Worksheets.Add("Audit Logs");
+
+        var logoPath = new[]
+        {
+            Path.Combine(AppContext.BaseDirectory, "Assets", "ppra-logo.png"),
+            Path.Combine(Directory.GetCurrentDirectory(), "Assets", "ppra-logo.png"),
+            Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "images", "ppra-logo.png")
+        }.FirstOrDefault(File.Exists);
+
+        if (logoPath is not null)
+        {
+            var pic = ws.AddPicture(logoPath).MoveTo(ws.Cell("A1"), 4, 4);
+            pic.WithSize(54, 54);
+        }
+
+        ws.Range("A1:I1").Merge();
+        ws.Cell("A1").Value = "PUBLIC PROCUREMENT REGULATORY AUTHORITY (PPRA)";
+        ws.Cell("A1").Style.Font.Bold = true;
+        ws.Cell("A1").Style.Font.FontSize = 13;
+        ws.Cell("A1").Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+
+        ws.Range("A2:I2").Merge();
+        ws.Cell("A2").Value = $"Audit Logs Report — Generated {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC ({items.Count} record(s))";
+        ws.Cell("A2").Style.Font.FontSize = 10;
+        ws.Cell("A2").Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+
+        var headers = new[] { "Timestamp (UTC)", "User Name", "User Email", "Action", "Entity", "Entity ID", "Old Values", "New Values", "IP Address" };
+        for (var i = 0; i < headers.Length; i++)
+        {
+            var cell = ws.Cell(4, i + 1);
+            cell.Value = headers[i];
+            cell.Style.Font.Bold = true;
+            cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#ECFDF5");
+            cell.Style.Font.FontColor = XLColor.FromHtml("#01411C");
+            cell.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+        }
+
+        for (var r = 0; r < items.Count; r++)
+        {
+            var rowIdx = 5 + r;
+            var item = items[r];
+            ws.Cell(rowIdx, 1).Value = item.TimestampUtc.ToString("yyyy-MM-dd HH:mm:ss");
+            ws.Cell(rowIdx, 2).Value = item.UserFullName ?? "System";
+            ws.Cell(rowIdx, 3).Value = item.UserEmail ?? "";
+            ws.Cell(rowIdx, 4).Value = item.Action;
+            ws.Cell(rowIdx, 5).Value = item.EntityName;
+            ws.Cell(rowIdx, 6).Value = item.EntityId ?? "";
+            ws.Cell(rowIdx, 7).Value = item.OldValues ?? "";
+            ws.Cell(rowIdx, 8).Value = item.NewValues ?? "";
+            ws.Cell(rowIdx, 9).Value = item.IpAddress ?? "";
+
+            if (r % 2 == 1)
+            {
+                ws.Range(rowIdx, 1, rowIdx, 9).Style.Fill.BackgroundColor = XLColor.FromHtml("#F0FDF4");
+            }
+        }
+
+        ws.Columns().AdjustToContents(12, 45);
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        return ms.ToArray();
     }
 
     public async Task WriteAsync(

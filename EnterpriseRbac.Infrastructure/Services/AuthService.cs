@@ -79,7 +79,8 @@ public sealed class AuthService(
             user.Role.RoleName,
             user.OfficeId,
             user.Office.OfficeCode,
-            user.Office.OfficeName
+            user.Office.OfficeName,
+            user.MustChangePassword
         );
 
         return (new LoginResponse(accessToken, accessExpUtc, dto, tree), rawRefresh, refreshExpUtc);
@@ -155,7 +156,8 @@ public sealed class AuthService(
             user.Role.RoleName,
             user.OfficeId,
             user.Office.OfficeCode,
-            user.Office.OfficeName
+            user.Office.OfficeName,
+            user.MustChangePassword
         );
 
         return (new LoginResponse(accessToken, accessExpUtc, dto, tree), newRawRefresh, newRefreshExp);
@@ -209,7 +211,31 @@ public sealed class AuthService(
             user.Role.RoleName,
             user.OfficeId,
             user.Office.OfficeCode,
-            user.Office.OfficeName
+            user.Office.OfficeName,
+            user.MustChangePassword
         );
+    }
+
+    public async Task ChangePasswordAsync(ChangePasswordRequest request, CancellationToken ct)
+    {
+        var user = await db.Users
+            .IgnoreQueryFilters()
+            .FirstOrDefaultAsync(u => !u.IsDeleted && u.UserId == officeContext.CurrentUserId, ct)
+            ?? throw new NotFoundException("Authenticated user not found.");
+
+        if (!BCrypt.Net.BCrypt.Verify(request.CurrentPassword, user.PasswordHash))
+            throw new DomainValidationException("Current password is incorrect.");
+
+        if (request.CurrentPassword == request.NewPassword)
+            throw new DomainValidationException("New password must be different from your current password.");
+
+        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
+        user.MustChangePassword = false;
+        user.SecurityStamp = Guid.NewGuid();
+        await db.SaveChangesAsync(ct);
+
+        await auditLogService.WriteAsync(
+            user.OfficeId, user.UserId, user.Email, "ChangePassword", "User", user.UserId.ToString(),
+            null, "{\"PasswordUpdated\":true}", officeContext.ClientIp, ct);
     }
 }

@@ -1,4 +1,5 @@
 using EnterpriseRbac.Api.Security;
+using EnterpriseRbac.Application.DTOs.Common;
 using EnterpriseRbac.Application.DTOs.Organization;
 using EnterpriseRbac.Application.Interfaces;
 using Microsoft.AspNetCore.Mvc;
@@ -13,6 +14,16 @@ public sealed class DepartmentsController(IDepartmentService departmentService) 
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<DepartmentDto>>> GetAll(CancellationToken ct)
         => Ok(await departmentService.GetAllAsync(ct));
+
+    [HasPermission("hr.departments", "view")]
+    [HttpGet("paged")]
+    public async Task<ActionResult<PagedResult<DepartmentDto>>> GetPaged(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 10,
+        [FromQuery] string? search = null,
+        [FromQuery] bool? isActive = null,
+        CancellationToken ct = default)
+        => Ok(await departmentService.GetPagedAsync(page, pageSize, search, isActive, ct));
 
     [HasPermission("hr.departments", "view")]
     [HttpGet("{id:int}")]
@@ -49,6 +60,16 @@ public sealed class DesignationsController(IDesignationService designationServic
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<DesignationDto>>> GetAll(CancellationToken ct)
         => Ok(await designationService.GetAllAsync(ct));
+
+    [HasPermission("hr.designations", "view")]
+    [HttpGet("paged")]
+    public async Task<ActionResult<PagedResult<DesignationDto>>> GetPaged(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 10,
+        [FromQuery] string? search = null,
+        [FromQuery] bool? isActive = null,
+        CancellationToken ct = default)
+        => Ok(await designationService.GetPagedAsync(page, pageSize, search, isActive, ct));
 
     [HasPermission("hr.designations", "view")]
     [HttpGet("{id:int}")]

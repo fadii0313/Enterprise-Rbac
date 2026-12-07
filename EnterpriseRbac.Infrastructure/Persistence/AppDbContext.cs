@@ -30,6 +30,7 @@ public sealed class AppDbContext : DbContext
     public DbSet<Employee> Employees => Set<Employee>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<MonthlyPayrollSchedule> MonthlyPayrollSchedules => Set<MonthlyPayrollSchedule>();
+    public DbSet<AttendanceRecord> AttendanceRecords => Set<AttendanceRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -214,6 +215,18 @@ public sealed class AppDbContext : DbContext
             e.Property(x => x.SlipNumber).HasMaxLength(50);
             e.Property(x => x.EmailStatus).HasMaxLength(30).IsRequired();
             e.Property(x => x.PaymentStatus).HasMaxLength(30).IsRequired();
+            e.HasOne(x => x.Office).WithMany().HasForeignKey(x => x.OfficeId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Employee).WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Restrict);
+            e.HasQueryFilter(x => !x.IsDeleted && (CurrentOfficeIdFilter == null || x.OfficeId == CurrentOfficeIdFilter));
+        });
+
+        modelBuilder.Entity<AttendanceRecord>(e =>
+        {
+            e.ToTable("AttendanceRecords", "dbo");
+            e.HasKey(x => x.AttendanceId);
+            e.HasIndex(x => new { x.EmployeeId, x.AttendanceDate }).IsUnique();
+            e.Property(x => x.Status).HasMaxLength(30).IsRequired();
+            e.Property(x => x.Remarks).HasMaxLength(300);
             e.HasOne(x => x.Office).WithMany().HasForeignKey(x => x.OfficeId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Employee).WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Restrict);
             e.HasQueryFilter(x => !x.IsDeleted && (CurrentOfficeIdFilter == null || x.OfficeId == CurrentOfficeIdFilter));

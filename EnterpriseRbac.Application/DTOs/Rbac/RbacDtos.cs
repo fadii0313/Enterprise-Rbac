@@ -76,7 +76,10 @@ public sealed record UserDto(
     string FullName,
     bool IsActive,
     DateTime? LastLoginAt,
-    DateTime CreatedAt
+    DateTime CreatedAt,
+    int? LinkedEmployeeId = null,
+    string? LinkedEmployeeCode = null,
+    string? LinkedEmployeeName = null
 );
 
 public sealed record CreateUserRequest(
@@ -84,7 +87,8 @@ public sealed record CreateUserRequest(
     int RoleId,
     string Email,
     string FullName,
-    string Password
+    string Password,
+    int? EmployeeId = null
 );
 
 public sealed record UpdateUserRequest(
@@ -92,7 +96,8 @@ public sealed record UpdateUserRequest(
     int RoleId,
     string FullName,
     bool IsActive,
-    string? NewPassword
+    string? NewPassword,
+    int? EmployeeId = null
 );
 
 public sealed record AuditLogDto(
@@ -100,6 +105,7 @@ public sealed record AuditLogDto(
     int? OfficeId,
     int? UserId,
     string? UserEmail,
+    string? UserFullName,
     string Action,
     string EntityName,
     string? EntityId,

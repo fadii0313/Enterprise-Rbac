@@ -10,6 +10,7 @@ public sealed class User : AuditableEntity, IOfficeScoped
     public string PasswordHash { get; set; } = string.Empty;
     public Guid SecurityStamp { get; set; } = Guid.NewGuid();
     public bool IsActive { get; set; } = true;
+    public bool MustChangePassword { get; set; }
     public DateTime? LastLoginAt { get; set; }
     public int FailedLoginCount { get; set; }
     public DateTime? LockoutEndUtc { get; set; }

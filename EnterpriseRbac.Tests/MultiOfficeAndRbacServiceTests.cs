@@ -34,6 +34,8 @@ public sealed class MultiOfficeAndRbacServiceTests
             => Task.FromResult<IReadOnlyList<PageTreeNodeDto>>([]);
         public Task<IReadOnlyList<Application.DTOs.Rbac.PageDto>> GetAllFlatAsync(CancellationToken ct)
             => Task.FromResult<IReadOnlyList<Application.DTOs.Rbac.PageDto>>([]);
+        public Task<Application.DTOs.Common.PagedResult<Application.DTOs.Rbac.PageDto>> GetPagedAsync(int page, int pageSize, string? search, bool? isActive, CancellationToken ct)
+            => Task.FromResult(new Application.DTOs.Common.PagedResult<Application.DTOs.Rbac.PageDto>());
         public Task<Application.DTOs.Rbac.PageDto> CreateAsync(Application.DTOs.Rbac.CreatePageRequest request, CancellationToken ct)
             => throw new NotImplementedException();
         public Task<Application.DTOs.Rbac.PageDto> UpdateAsync(int pageId, Application.DTOs.Rbac.UpdatePageRequest request, CancellationToken ct)
@@ -252,5 +254,145 @@ public sealed class MultiOfficeAndRbacServiceTests
         var logs = await payrollSvc.GetPayrollLogsAsync(CancellationToken.None);
         Assert.Contains(logs, l => l.Action == "GenerateSlip");
         Assert.Contains(logs, l => l.Action == "GenerateEmail");
+    }
+
+    [Fact]
+    public async Task AdminPasswordReset_ShouldRequirePasswordChangeOnLogin_AndClearAfterUpdate()
+    {
+        var dbName = Guid.NewGuid().ToString();
+        var saCtx = new TestOfficeContext(1, 1, 1, null);
+        await using var db = CreateDb(dbName, saCtx);
+
+        var office = new Office { OfficeCode = "OFF-1", OfficeName = "HQ", City = "ISB", Country = "PK", Address = "Addr", IsActive = true };
+        var role = new Role { RoleId = 3, RoleName = "Employee", Description = "Emp" };
+        db.Offices.Add(office);
+        db.Roles.Add(role);
+        await db.SaveChangesAsync();
+
+        var userSvc = new UserService(db, saCtx);
+        var created = await userSvc.CreateAsync(new Application.DTOs.Rbac.CreateUserRequest(office.OfficeId, 3, "reset@ppra.gov.pk", "Reset User", "TempPass@123!"), CancellationToken.None);
+
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Jwt:Secret"] = "TEST_SECRET_KEY_THAT_IS_AT_LEAST_64_CHARACTERS_LONG_FOR_HMAC_SHA512_SIGNING!",
+                ["Jwt:Issuer"] = "EnterpriseRbac.Api",
+                ["Jwt:Audience"] = "EnterpriseRbac.Client",
+                ["Jwt:AccessTokenMinutes"] = "15"
+            })
+            .Build();
+
+        var userCtx = new TestOfficeContext(created.UserId, 3, office.OfficeId, office.OfficeId);
+        var authSvc = new AuthService(db, new JwtTokenService(config), new StubPageService(), userCtx, new AuditLogService(db, userCtx));
+
+        var (loginRes, _, _) = await authSvc.LoginAsync(new LoginRequest { Email = "reset@ppra.gov.pk", Password = "TempPass@123!" }, CancellationToken.None);
+        Assert.True(loginRes.User.MustChangePassword);
+
+        // Wrong current password must fail
+        await Assert.ThrowsAsync<DomainValidationException>(() =>
+            authSvc.ChangePasswordAsync(new ChangePasswordRequest { CurrentPassword = "Wrong", NewPassword = "NewPass@123!" }, CancellationToken.None));
+
+        await authSvc.ChangePasswordAsync(new ChangePasswordRequest { CurrentPassword = "TempPass@123!", NewPassword = "NewPass@123!" }, CancellationToken.None);
+
+        var (afterLogin, _, _) = await authSvc.LoginAsync(new LoginRequest { Email = "reset@ppra.gov.pk", Password = "NewPass@123!" }, CancellationToken.None);
+        Assert.False(afterLogin.User.MustChangePassword);
+    }
+
+    [Fact]
+    public async Task EmployeeExcelImport_SuperAdminOnly_ShouldGenerateTemplateAndImportWithSalaries()
+    {
+        var dbName = Guid.NewGuid().ToString();
+        var saCtx = new TestOfficeContext(1, 1, 1, null);
+        await using var db = CreateDb(dbName, saCtx);
+
+        var office = new Office { OfficeCode = "PPRA-PMU-01", OfficeName = "PPRA PMU", City = "Islamabad", Country = "Pakistan", Address = "G-5/2", IsHeadOffice = true, IsActive = true };
+        db.Offices.Add(office);
+        await db.SaveChangesAsync();
+
+        db.Departments.AddRange(
+            new Department { OfficeId = office.OfficeId, DepartmentCode = "IT", DepartmentName = "Information Technology" },
+            new Department { OfficeId = office.OfficeId, DepartmentCode = "HR", DepartmentName = "Human Resources" });
+        db.Designations.AddRange(
+            new Designation { OfficeId = office.OfficeId, DesignationCode = "SSE", DesignationName = "Senior Software Engineer" },
+            new Designation { OfficeId = office.OfficeId, DesignationCode = "HRM", DesignationName = "HR Manager" });
+        await db.SaveChangesAsync();
+
+        // Non-SuperAdmin must be blocked
+        var adminCtx = new TestOfficeContext(2, 2, office.OfficeId, office.OfficeId);
+        var adminEmpSvc = new EmployeeService(db, adminCtx);
+        await Assert.ThrowsAsync<ForbiddenException>(() => adminEmpSvc.GenerateExcelTemplateAsync(CancellationToken.None));
+
+        var saEmpSvc = new EmployeeService(db, saCtx);
+        var templateBytes = await saEmpSvc.GenerateExcelTemplateAsync(CancellationToken.None);
+        Assert.NotEmpty(templateBytes);
+
+        using var ms1 = new MemoryStream(templateBytes);
+        var import1 = await saEmpSvc.ImportFromExcelAsync(ms1, CancellationToken.None);
+        Assert.Equal(2, import1.ImportedCount);
+        Assert.Equal(0, import1.SkippedCount);
+        Assert.Contains(import1.ImportedEmployees, e => e.EmployeeCode == "EMP-PMU-101" && e.GrossSalary == 220000m);
+
+        // Re-importing same file should skip duplicates cleanly
+        using var ms2 = new MemoryStream(templateBytes);
+        var import2 = await saEmpSvc.ImportFromExcelAsync(ms2, CancellationToken.None);
+        Assert.Equal(0, import2.ImportedCount);
+        Assert.Equal(2, import2.SkippedCount);
+    }
+
+    [Fact]
+    public async Task Payroll_GetSchedulesPaged_And_ExportSlipExcel_ShouldWork()
+    {
+        var dbName = Guid.NewGuid().ToString();
+        var saCtx = new TestOfficeContext(1, 1, 1, null);
+        await using var db = CreateDb(dbName, saCtx);
+
+        var office = new Office { OfficeCode = "PPRA-PMU-01", OfficeName = "PPRA PMU", City = "Islamabad", Country = "Pakistan", Address = "Addr", IsActive = true };
+        db.Offices.Add(office);
+        await db.SaveChangesAsync();
+
+        var dept = new Department { OfficeId = office.OfficeId, DepartmentCode = "IT", DepartmentName = "IT" };
+        var desig = new Designation { OfficeId = office.OfficeId, DesignationCode = "SE", DesignationName = "Software Engineer" };
+        db.Departments.Add(dept);
+        db.Designations.Add(desig);
+        await db.SaveChangesAsync();
+
+        db.Employees.AddRange(
+            new Employee
+            {
+                OfficeId = office.OfficeId, EmployeeCode = "EMP-1", FullName = "Ali Khan", FatherOrSpouseName = "Khan",
+                CNIC = "61101-1111111-1", DateOfBirth = new DateOnly(1994, 1, 1), Gender = "Male", MaritalStatus = "Single",
+                OfficialEmail = "ali@ppra.gov.pk", PhoneNumber = "0300-1111111", EmergencyContactName = "EC", EmergencyContactPhone = "0300",
+                CurrentAddress = "ISB", PermanentAddress = "ISB", City = "Islamabad", Country = "Pakistan",
+                DepartmentId = dept.DepartmentId, DesignationId = desig.DesignationId,
+                EmploymentType = "Contract", JoiningDate = new DateOnly(2026, 2, 1), EmploymentStatus = "Active",
+                BankName = "HBL", BankAccountTitle = "Ali Khan", BankAccountNumber = "PK00HABB00001",
+                BasicSalary = 150000m, Allowances = 25000m, TaxStatus = "Filer"
+            },
+            new Employee
+            {
+                OfficeId = office.OfficeId, EmployeeCode = "EMP-2", FullName = "Sara Ahmed", FatherOrSpouseName = "Ahmed",
+                CNIC = "61101-2222222-2", DateOfBirth = new DateOnly(1995, 2, 2), Gender = "Female", MaritalStatus = "Single",
+                OfficialEmail = "sara@ppra.gov.pk", PhoneNumber = "0300-2222222", EmergencyContactName = "EC", EmergencyContactPhone = "0300",
+                CurrentAddress = "ISB", PermanentAddress = "ISB", City = "Islamabad", Country = "Pakistan",
+                DepartmentId = dept.DepartmentId, DesignationId = desig.DesignationId,
+                EmploymentType = "Contract", JoiningDate = new DateOnly(2026, 2, 1), EmploymentStatus = "Active",
+                BankName = "Meezan", BankAccountTitle = "Sara Ahmed", BankAccountNumber = "PK00MEZN00002",
+                BasicSalary = 180000m, Allowances = 30000m, TaxStatus = "Filer"
+            });
+        await db.SaveChangesAsync();
+
+        var payrollSvc = new PayrollService(db, saCtx, new AuditLogService(db, saCtx));
+        await payrollSvc.GenerateAsync(new GeneratePayrollScheduleRequest { PayYear = 2026, PayMonth = 12, Scope = "All" }, CancellationToken.None);
+
+        var page1 = await payrollSvc.GetSchedulesPagedAsync(2026, 12, null, null, null, 1, 1, CancellationToken.None);
+        Assert.Equal(2, page1.TotalCount);
+        Assert.Single(page1.Items);
+
+        var excelBytes = await payrollSvc.ExportSlipExcelAsync(2026, 12, null, null, CancellationToken.None);
+        Assert.NotEmpty(excelBytes);
+        using var ms = new MemoryStream(excelBytes);
+        using var wb = new ClosedXML.Excel.XLWorkbook(ms);
+        Assert.Equal(2, wb.Worksheets.Count);
+        Assert.Contains("PUBLIC PROCUREMENT REGULATORY AUTHORITY", wb.Worksheet(1).Cell(2, 1).GetString());
     }
 }

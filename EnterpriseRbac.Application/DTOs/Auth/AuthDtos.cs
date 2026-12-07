@@ -11,6 +11,15 @@ public sealed record LoginRequest
     public string Password { get; init; } = string.Empty;
 }
 
+public sealed record ChangePasswordRequest
+{
+    [Required]
+    public string CurrentPassword { get; init; } = string.Empty;
+
+    [Required, StringLength(128, MinimumLength = 8)]
+    public string NewPassword { get; init; } = string.Empty;
+}
+
 public sealed record AuthUserDto(
     int UserId,
     string Email,
@@ -19,7 +28,8 @@ public sealed record AuthUserDto(
     string RoleName,
     int OfficeId,
     string OfficeCode,
-    string OfficeName
+    string OfficeName,
+    bool MustChangePassword = false
 );
 
 public sealed record LoginResponse(

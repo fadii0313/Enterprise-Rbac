@@ -12,6 +12,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Content Include="Assets\ppra-logo.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\EnterpriseRbac.Infrastructure\EnterpriseRbac.Infrastructure.csproj" />
     <ProjectReference Include="..\EnterpriseRbac.Application\EnterpriseRbac.Application.csproj" />
   </ItemGroup>

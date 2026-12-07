@@ -25,7 +25,8 @@ public sealed record PayrollScheduleDto(
     bool EmailGenerated,
     DateTime? EmailGeneratedAtUtc,
     string EmailStatus,
-    string PaymentStatus
+    string PaymentStatus,
+    string Cnic = ""
 );
 
 public sealed record GeneratePayrollScheduleRequest
@@ -46,7 +47,32 @@ public sealed record GeneratePayrollScheduleRequest
 
     [Range(0, 50000000)]
     public decimal Deductions { get; init; }
+
+    public bool ForceRegenerate { get; init; } = false;
+    public bool GenerateSlips { get; init; } = false;
+    public bool GenerateEmails { get; init; } = false;
 }
+
+public sealed record PayrollExistingItemDto(
+    int EmployeeId,
+    string EmployeeCode,
+    string EmployeeName,
+    bool SlipGenerated,
+    bool EmailGenerated,
+    string? CreatedByName,
+    DateTime CreatedAtUtc
+);
+
+public sealed record PayrollExistingCheckDto(
+    bool HasExisting,
+    int ExistingCount,
+    int MissingCount,
+    int SlipsGeneratedCount,
+    int EmailsGeneratedCount,
+    string? CreatedByName,
+    DateTime? LastCreatedAtUtc,
+    IReadOnlyList<PayrollExistingItemDto> ExistingItems
+);
 
 public sealed record UpdatePayrollAdjustmentsRequest
 {
@@ -74,7 +100,8 @@ public sealed record GeneratedEmailPreviewDto(
     string ToEmail,
     string Subject,
     string Body,
-    DateTime GeneratedAtUtc
+    DateTime GeneratedAtUtc,
+    string? AttachmentFileName = null
 );
 
 public sealed record GeneratedSlipDto(

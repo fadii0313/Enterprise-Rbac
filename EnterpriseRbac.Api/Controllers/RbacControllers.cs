@@ -26,6 +26,16 @@ public sealed class PagesController(IPageService pageService, IOfficeContext off
         => Ok(await pageService.GetAllFlatAsync(ct));
 
     [Authorize(Roles = "SuperAdmin")]
+    [HttpGet("paged")]
+    public async Task<ActionResult<PagedResult<PageDto>>> GetPaged(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 10,
+        [FromQuery] string? search = null,
+        [FromQuery] bool? isActive = null,
+        CancellationToken ct = default)
+        => Ok(await pageService.GetPagedAsync(page, pageSize, search, isActive, ct));
+
+    [Authorize(Roles = "SuperAdmin")]
     [HttpPost]
     public async Task<ActionResult<PageDto>> Create([FromBody] CreatePageRequest request, CancellationToken ct)
         => Ok(await pageService.CreateAsync(request, ct));
@@ -80,8 +90,9 @@ public sealed class UsersController(IUserService userService) : ControllerBase
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
         [FromQuery] string? search = null,
+        [FromQuery] bool? isActive = null,
         CancellationToken ct = default)
-        => Ok(await userService.GetPagedAsync(page, pageSize, search, ct));
+        => Ok(await userService.GetPagedAsync(page, pageSize, search, ct, isActive));
 
     [HasPermission("admin.users", "view")]
     [HttpGet("{id:int}")]
@@ -120,6 +131,31 @@ public sealed class AuditLogsController(IAuditLogService auditLogService) : Cont
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 30,
         [FromQuery] string? entityName = null,
+        [FromQuery] string? action = null,
+        [FromQuery] string? search = null,
+        [FromQuery] int? userId = null,
+        [FromQuery] DateTime? fromUtc = null,
+        [FromQuery] DateTime? toUtc = null,
         CancellationToken ct = default)
-        => Ok(await auditLogService.GetPagedAsync(page, pageSize, entityName, ct));
+        => Ok(await auditLogService.GetPagedAsync(page, pageSize, entityName, ct, action, search, userId, fromUtc, toUtc));
+
+    [HasPermission("admin.audit", "view")]
+    [HttpGet("facets")]
+    public async Task<ActionResult<AuditLogFacetsDto>> GetFacets(CancellationToken ct = default)
+        => Ok(await auditLogService.GetFacetsAsync(ct));
+
+    [HasPermission("admin.audit", "view")]
+    [HttpGet("export-excel")]
+    public async Task<IActionResult> ExportExcel(
+        [FromQuery] string? entityName = null,
+        [FromQuery] string? action = null,
+        [FromQuery] string? search = null,
+        [FromQuery] int? userId = null,
+        [FromQuery] DateTime? fromUtc = null,
+        [FromQuery] DateTime? toUtc = null,
+        CancellationToken ct = default)
+    {
+        var bytes = await auditLogService.ExportExcelAsync(entityName, action, search, userId, fromUtc, toUtc, ct);
+        return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"PPRA_Audit_Logs_{DateTime.UtcNow:yyyyMMdd_HHmm}.xlsx");
+    }
 }

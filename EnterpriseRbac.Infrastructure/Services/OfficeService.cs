@@ -1,3 +1,4 @@
+using EnterpriseRbac.Application.DTOs.Common;
 using EnterpriseRbac.Application.DTOs.Offices;
 using EnterpriseRbac.Application.Interfaces;
 using EnterpriseRbac.Domain.Entities;
@@ -23,6 +24,42 @@ public sealed class OfficeService(AppDbContext db, IOfficeContext officeContext)
                 o.Address, o.Phone, o.Email, o.TimeZone, o.CurrencyCode,
                 o.IsHeadOffice, o.IsActive, o.CreatedAt))
             .ToListAsync(ct);
+    }
+
+    public async Task<PagedResult<OfficeDto>> GetPagedAsync(int page, int pageSize, string? search, bool? isActive, CancellationToken ct)
+    {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+
+        var query = db.Offices.AsNoTracking();
+        if (!officeContext.IsSuperAdmin)
+            query = query.Where(o => o.OfficeId == officeContext.UserOfficeId);
+
+        if (isActive.HasValue)
+            query = query.Where(o => o.IsActive == isActive.Value);
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLower();
+            query = query.Where(o =>
+                o.OfficeCode.ToLower().Contains(term) ||
+                o.OfficeName.ToLower().Contains(term) ||
+                o.City.ToLower().Contains(term));
+        }
+
+        var total = await query.CountAsync(ct);
+        var items = await query
+            .OrderByDescending(o => o.IsHeadOffice)
+            .ThenBy(o => o.OfficeName)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(o => new OfficeDto(
+                o.OfficeId, o.OfficeCode, o.OfficeName, o.City, o.Country,
+                o.Address, o.Phone, o.Email, o.TimeZone, o.CurrencyCode,
+                o.IsHeadOffice, o.IsActive, o.CreatedAt))
+            .ToListAsync(ct);
+
+        return new PagedResult<OfficeDto> { Items = items, TotalCount = total, Page = page, PageSize = pageSize };
     }
 
     public async Task<OfficeDto> GetByIdAsync(int officeId, CancellationToken ct)

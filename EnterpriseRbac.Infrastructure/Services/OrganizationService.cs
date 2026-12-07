@@ -1,3 +1,4 @@
+using EnterpriseRbac.Application.DTOs.Common;
 using EnterpriseRbac.Application.DTOs.Organization;
 using EnterpriseRbac.Application.Interfaces;
 using EnterpriseRbac.Domain.Entities;
@@ -18,6 +19,36 @@ public sealed class DepartmentService(AppDbContext db, IOfficeContext officeCont
             .ThenBy(d => d.DepartmentName)
             .Select(d => new DepartmentDto(d.DepartmentId, d.OfficeId, d.Office.OfficeName, d.DepartmentCode, d.DepartmentName, d.Description, d.IsActive))
             .ToListAsync(ct);
+    }
+
+    public async Task<PagedResult<DepartmentDto>> GetPagedAsync(int page, int pageSize, string? search, bool? isActive, CancellationToken ct)
+    {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+
+        var query = db.Departments.AsNoTracking().Include(d => d.Office).AsQueryable();
+        if (isActive.HasValue)
+            query = query.Where(d => d.IsActive == isActive.Value);
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLower();
+            query = query.Where(d =>
+                d.DepartmentCode.ToLower().Contains(term) ||
+                d.DepartmentName.ToLower().Contains(term) ||
+                d.Office.OfficeName.ToLower().Contains(term));
+        }
+
+        var total = await query.CountAsync(ct);
+        var items = await query
+            .OrderBy(d => d.Office.OfficeName)
+            .ThenBy(d => d.DepartmentName)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(d => new DepartmentDto(d.DepartmentId, d.OfficeId, d.Office.OfficeName, d.DepartmentCode, d.DepartmentName, d.Description, d.IsActive))
+            .ToListAsync(ct);
+
+        return new PagedResult<DepartmentDto> { Items = items, TotalCount = total, Page = page, PageSize = pageSize };
     }
 
     public async Task<DepartmentDto> GetByIdAsync(int id, CancellationToken ct)
@@ -97,6 +128,36 @@ public sealed class DesignationService(AppDbContext db, IOfficeContext officeCon
             .ThenByDescending(d => d.LevelRank)
             .Select(d => new DesignationDto(d.DesignationId, d.OfficeId, d.Office.OfficeName, d.DesignationCode, d.DesignationName, d.LevelRank, d.IsActive))
             .ToListAsync(ct);
+    }
+
+    public async Task<PagedResult<DesignationDto>> GetPagedAsync(int page, int pageSize, string? search, bool? isActive, CancellationToken ct)
+    {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+
+        var query = db.Designations.AsNoTracking().Include(d => d.Office).AsQueryable();
+        if (isActive.HasValue)
+            query = query.Where(d => d.IsActive == isActive.Value);
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLower();
+            query = query.Where(d =>
+                d.DesignationCode.ToLower().Contains(term) ||
+                d.DesignationName.ToLower().Contains(term) ||
+                d.Office.OfficeName.ToLower().Contains(term));
+        }
+
+        var total = await query.CountAsync(ct);
+        var items = await query
+            .OrderBy(d => d.Office.OfficeName)
+            .ThenByDescending(d => d.LevelRank)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(d => new DesignationDto(d.DesignationId, d.OfficeId, d.Office.OfficeName, d.DesignationCode, d.DesignationName, d.LevelRank, d.IsActive))
+            .ToListAsync(ct);
+
+        return new PagedResult<DesignationDto> { Items = items, TotalCount = total, Page = page, PageSize = pageSize };
     }
 
     public async Task<DesignationDto> GetByIdAsync(int id, CancellationToken ct)

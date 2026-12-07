@@ -66,6 +66,14 @@ public sealed class AuthController(IAuthService authService) : ControllerBase
         return Ok(await authService.GetMeAsync(ct));
     }
 
+    [HasPermission("dashboard", "view")]
+    [HttpPost("change-password")]
+    public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest request, CancellationToken ct)
+    {
+        await authService.ChangePasswordAsync(request, ct);
+        return NoContent();
+    }
+
     private void SetRefreshCookie(string token, DateTime expiresAtUtc)
     {
         Response.Cookies.Append(RefreshCookieName, token, new CookieOptions
