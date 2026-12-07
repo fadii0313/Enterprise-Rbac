@@ -135,8 +135,8 @@ public interface IPayrollService
 {
     Task<IReadOnlyList<PayrollScheduleDto>> GetSchedulesAsync(int year, int month, int? employeeId, bool? slipGenerated, bool? emailGenerated, CancellationToken ct);
     Task<PagedResult<PayrollScheduleDto>> GetSchedulesPagedAsync(int year, int month, int? employeeId, bool? slipGenerated, bool? emailGenerated, int page, int pageSize, CancellationToken ct);
-    Task<IReadOnlyList<PayrollScheduleDto>> GetHistoryAsync(int? employeeId, CancellationToken ct);
-    Task<IReadOnlyList<AuditLogDto>> GetPayrollLogsAsync(CancellationToken ct);
+    Task<PagedResult<PayrollScheduleDto>> GetHistoryAsync(int? employeeId, int page, int pageSize, CancellationToken ct);
+    Task<PagedResult<AuditLogDto>> GetPayrollLogsAsync(int page, int pageSize, CancellationToken ct);
     Task<PayrollExistingCheckDto> CheckExistingAsync(int year, int month, string scope, int? employeeId, CancellationToken ct);
     Task<IReadOnlyList<PayrollScheduleDto>> GenerateAsync(GeneratePayrollScheduleRequest request, CancellationToken ct);
     Task<PayrollScheduleDto> UpdateAdjustmentsAsync(int id, UpdatePayrollAdjustmentsRequest request, CancellationToken ct);

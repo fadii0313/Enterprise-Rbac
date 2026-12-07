@@ -53,14 +53,20 @@ public sealed class PayrollController(IPayrollService payrollService) : Controll
 
     [HasPermission("hr.payroll", "view")]
     [HttpGet("history")]
-    public async Task<ActionResult<IReadOnlyList<PayrollScheduleDto>>> GetHistory(
-        [FromQuery] int? employeeId = null, CancellationToken ct = default)
-        => Ok(await payrollService.GetHistoryAsync(employeeId, ct));
+    public async Task<ActionResult<PagedResult<PayrollScheduleDto>>> GetHistory(
+        [FromQuery] int? employeeId = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 10,
+        CancellationToken ct = default)
+        => Ok(await payrollService.GetHistoryAsync(employeeId, page, pageSize, ct));
 
     [HasPermission("hr.payroll", "view")]
     [HttpGet("logs")]
-    public async Task<ActionResult<IReadOnlyList<EnterpriseRbac.Application.DTOs.Rbac.AuditLogDto>>> GetLogs(CancellationToken ct = default)
-        => Ok(await payrollService.GetPayrollLogsAsync(ct));
+    public async Task<ActionResult<PagedResult<EnterpriseRbac.Application.DTOs.Rbac.AuditLogDto>>> GetLogs(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 10,
+        CancellationToken ct = default)
+        => Ok(await payrollService.GetPayrollLogsAsync(page, pageSize, ct));
 
     [HasPermission("hr.payroll", "create")]
     [HttpGet("check-existing")]

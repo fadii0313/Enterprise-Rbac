@@ -248,12 +248,12 @@ public sealed class MultiOfficeAndRbacServiceTests
         Assert.True(updated[0].SlipGenerated);
         Assert.True(updated[0].EmailGenerated);
 
-        var history = await payrollSvc.GetHistoryAsync(emp.EmployeeId, CancellationToken.None);
-        Assert.Single(history);
+        var history = await payrollSvc.GetHistoryAsync(emp.EmployeeId, 1, 10, CancellationToken.None);
+        Assert.Single(history.Items);
 
-        var logs = await payrollSvc.GetPayrollLogsAsync(CancellationToken.None);
-        Assert.Contains(logs, l => l.Action == "GenerateSlip");
-        Assert.Contains(logs, l => l.Action == "GenerateEmail");
+        var logs = await payrollSvc.GetPayrollLogsAsync(1, 10, CancellationToken.None);
+        Assert.Contains(logs.Items, l => l.Action == "GenerateSlip");
+        Assert.Contains(logs.Items, l => l.Action == "GenerateEmail");
     }
 
     [Fact]

@@ -151,8 +151,11 @@ public sealed class PayrollService(
         return new PagedResult<PayrollScheduleDto> { Items = items, TotalCount = total, Page = page, PageSize = pageSize };
     }
 
-    public async Task<IReadOnlyList<PayrollScheduleDto>> GetHistoryAsync(int? employeeId, CancellationToken ct)
+    public async Task<PagedResult<PayrollScheduleDto>> GetHistoryAsync(int? employeeId, int page, int pageSize, CancellationToken ct)
     {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+
         var query = db.MonthlyPayrollSchedules
             .AsNoTracking()
             .Include(p => p.Office)
@@ -162,7 +165,8 @@ public sealed class PayrollService(
         if (officeContext.IsEmployee)
         {
             var ownEmpId = await TryResolveOwnEmployeeIdAsync(ct);
-            if (!ownEmpId.HasValue) return [];
+            if (!ownEmpId.HasValue)
+                return new PagedResult<PayrollScheduleDto> { Items = [], TotalCount = 0, Page = page, PageSize = pageSize };
             query = query.Where(p => p.EmployeeId == ownEmpId.Value && p.SlipGenerated);
         }
         else if (employeeId.HasValue)
@@ -170,11 +174,13 @@ public sealed class PayrollService(
             query = query.Where(p => p.EmployeeId == employeeId.Value);
         }
 
-        return await query
+        var total = await query.CountAsync(ct);
+        var items = await query
             .OrderByDescending(p => p.PayYear)
             .ThenByDescending(p => p.PayMonth)
             .ThenBy(p => p.Employee.EmployeeCode)
-            .Take(200)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
             .Select(p => new PayrollScheduleDto(
                 p.PayrollScheduleId, p.OfficeId, p.Office.OfficeName, p.EmployeeId,
                 p.Employee.EmployeeCode, p.Employee.FullName, p.Employee.OfficialEmail,
@@ -184,12 +190,17 @@ public sealed class PayrollService(
                 p.ScheduleScope, p.SlipGenerated, p.SlipGeneratedAtUtc, p.SlipNumber,
                 p.EmailGenerated, p.EmailGeneratedAtUtc, p.EmailStatus, p.PaymentStatus, p.Employee.CNIC))
             .ToListAsync(ct);
+
+        return new PagedResult<PayrollScheduleDto> { Items = items, TotalCount = total, Page = page, PageSize = pageSize };
     }
 
-    public async Task<IReadOnlyList<AuditLogDto>> GetPayrollLogsAsync(CancellationToken ct)
+    public async Task<PagedResult<AuditLogDto>> GetPayrollLogsAsync(int page, int pageSize, CancellationToken ct)
     {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+
         if (officeContext.IsEmployee)
-            return [];
+            return new PagedResult<AuditLogDto> { Items = [], TotalCount = 0, Page = page, PageSize = pageSize };
 
         var query = db.AuditLogs
             .AsNoTracking()
@@ -200,9 +211,11 @@ public sealed class PayrollService(
         else if (officeContext.CurrentOfficeId.HasValue)
             query = query.Where(a => a.OfficeId == officeContext.CurrentOfficeId.Value);
 
+        var total = await query.CountAsync(ct);
         var rows = await query
             .OrderByDescending(a => a.TimestampUtc)
-            .Take(150)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
             .ToListAsync(ct);
 
         var userIds = rows.Where(r => r.UserId.HasValue).Select(r => r.UserId!.Value).Distinct().ToList();
@@ -212,7 +225,7 @@ public sealed class PayrollService(
             .Where(u => userIds.Contains(u.UserId))
             .ToDictionaryAsync(u => u.UserId, u => u.FullName, ct);
 
-        return rows.Select(a => new AuditLogDto(
+        var items = rows.Select(a => new AuditLogDto(
             a.AuditLogId,
             a.OfficeId,
             a.UserId,
@@ -225,6 +238,8 @@ public sealed class PayrollService(
             a.NewValues,
             a.IpAddress,
             a.TimestampUtc)).ToList();
+
+        return new PagedResult<AuditLogDto> { Items = items, TotalCount = total, Page = page, PageSize = pageSize };
     }
 
     public async Task<PayrollExistingCheckDto> CheckExistingAsync(
