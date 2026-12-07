@@ -79,7 +79,12 @@ public sealed record UserDto(
     DateTime CreatedAt,
     int? LinkedEmployeeId = null,
     string? LinkedEmployeeCode = null,
-    string? LinkedEmployeeName = null
+    string? LinkedEmployeeName = null,
+    string CreationType = "Super Admin Created",
+    string? CreatedByName = null,
+    int? UpdatedBy = null,
+    string? UpdatedByName = null,
+    DateTime? UpdatedAt = null
 );
 
 public sealed record CreateUserRequest(

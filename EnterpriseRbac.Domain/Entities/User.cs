@@ -11,6 +11,7 @@ public sealed class User : AuditableEntity, IOfficeScoped
     public Guid SecurityStamp { get; set; } = Guid.NewGuid();
     public bool IsActive { get; set; } = true;
     public bool MustChangePassword { get; set; }
+    public string CreationType { get; set; } = "Super Admin Created";
     public DateTime? LastLoginAt { get; set; }
     public int FailedLoginCount { get; set; }
     public DateTime? LockoutEndUtc { get; set; }

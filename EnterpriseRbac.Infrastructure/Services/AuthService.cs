@@ -4,6 +4,7 @@ using EnterpriseRbac.Domain.Entities;
 using EnterpriseRbac.Domain.Exceptions;
 using EnterpriseRbac.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace EnterpriseRbac.Infrastructure.Services;
 
@@ -12,8 +13,11 @@ public sealed class AuthService(
     IJwtTokenService jwtTokenService,
     IPageService pageService,
     IOfficeContext officeContext,
-    IAuditLogService auditLogService) : IAuthService
+    IAuditLogService auditLogService,
+    IConfiguration? configuration = null) : IAuthService
 {
+    private int RefreshTokenMinutes =>
+        int.TryParse(configuration?["Jwt:RefreshTokenMinutes"], out var m) && m > 0 ? m : 15;
     public async Task<(LoginResponse Response, string RefreshToken, DateTime RefreshExpiresAtUtc)> LoginAsync(
         LoginRequest request, CancellationToken ct)
     {
@@ -52,7 +56,7 @@ public sealed class AuthService(
         var (accessToken, _, accessExpUtc) = jwtTokenService.GenerateAccessToken(user, user.Role.RoleName);
         var rawRefresh = jwtTokenService.GenerateRefreshTokenRaw();
         var refreshHash = jwtTokenService.HashToken(rawRefresh);
-        var refreshExpUtc = DateTime.UtcNow.AddDays(7);
+        var refreshExpUtc = DateTime.UtcNow.AddMinutes(RefreshTokenMinutes);
 
         db.RefreshTokens.Add(new RefreshToken
         {
@@ -128,7 +132,7 @@ public sealed class AuthService(
 
         var newRawRefresh = jwtTokenService.GenerateRefreshTokenRaw();
         var newHash = jwtTokenService.HashToken(newRawRefresh);
-        var newRefreshExp = DateTime.UtcNow.AddDays(7);
+        var newRefreshExp = DateTime.UtcNow.AddMinutes(RefreshTokenMinutes);
 
         existing.RevokedAtUtc = DateTime.UtcNow;
         existing.ReplacedByTokenHash = newHash;

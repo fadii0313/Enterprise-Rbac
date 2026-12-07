@@ -14,6 +14,7 @@ public static class DbSeeder
         await db.Database.EnsureCreatedAsync();
         await EnsureStoredProcedureAsync(db);
         await EnsureAttendanceTableAsync(db);
+        await EnsureUserCreationAndEmailLogsAsync(db);
 
         // 1. Fixed 3 Roles
         if (!await db.Roles.AnyAsync())
@@ -303,6 +304,38 @@ public static class DbSeeder
                     IsDeleted BIT NOT NULL CONSTRAINT DF_AttendanceRecords_IsDeleted DEFAULT 0
                 );
                 CREATE UNIQUE INDEX IX_AttendanceRecords_EmployeeId_AttendanceDate ON dbo.AttendanceRecords(EmployeeId, AttendanceDate);
+            END
+            """;
+        await db.Database.ExecuteSqlRawAsync(sql);
+    }
+
+    private static async Task EnsureUserCreationAndEmailLogsAsync(AppDbContext db)
+    {
+        if (!db.Database.IsSqlServer()) return;
+        const string sql = """
+            IF COL_LENGTH(N'dbo.Users', N'CreationType') IS NULL
+            BEGIN
+                ALTER TABLE dbo.Users
+                ADD CreationType NVARCHAR(50) NOT NULL
+                CONSTRAINT DF_Users_CreationType DEFAULT N'Super Admin Created';
+            END
+
+            IF OBJECT_ID(N'dbo.EmailDeliveryLogs', N'U') IS NULL
+            BEGIN
+                CREATE TABLE dbo.EmailDeliveryLogs (
+                    EmailLogId BIGINT IDENTITY(1,1) NOT NULL CONSTRAINT PK_EmailDeliveryLogs PRIMARY KEY,
+                    OfficeId INT NULL,
+                    UserId INT NULL,
+                    EmployeeId INT NULL,
+                    RecipientEmail NVARCHAR(150) NOT NULL,
+                    Subject NVARCHAR(250) NOT NULL,
+                    Status NVARCHAR(30) NOT NULL,
+                    ProviderMessageId NVARCHAR(120) NULL,
+                    ErrorMessage NVARCHAR(1000) NULL,
+                    CreatedAtUtc DATETIME2 NOT NULL CONSTRAINT DF_EmailDeliveryLogs_CreatedAtUtc DEFAULT SYSUTCDATETIME(),
+                    CreatedBy INT NULL
+                );
+                CREATE INDEX IX_EmailDeliveryLogs_CreatedAtUtc ON dbo.EmailDeliveryLogs(CreatedAtUtc DESC);
             END
             """;
         await db.Database.ExecuteSqlRawAsync(sql);

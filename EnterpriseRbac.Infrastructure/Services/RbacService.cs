@@ -338,7 +338,7 @@ public sealed class PermissionService(AppDbContext db, IOfficeContext officeCont
 
 public sealed class UserService(AppDbContext db, IOfficeContext officeContext) : IUserService
 {
-    public async Task<PagedResult<UserDto>> GetPagedAsync(int page, int pageSize, string? search, CancellationToken ct, bool? isActive = null)
+    public async Task<PagedResult<UserDto>> GetPagedAsync(int page, int pageSize, string? search, CancellationToken ct, bool? isActive = null, string? creationType = null)
     {
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
@@ -351,6 +351,12 @@ public sealed class UserService(AppDbContext db, IOfficeContext officeContext) :
 
         if (isActive.HasValue)
             query = query.Where(u => u.IsActive == isActive.Value);
+
+        if (!string.IsNullOrWhiteSpace(creationType))
+        {
+            var ctFilter = creationType.Trim();
+            query = query.Where(u => u.CreationType == ctFilter);
+        }
 
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -367,6 +373,19 @@ public sealed class UserService(AppDbContext db, IOfficeContext officeContext) :
             .ToListAsync(ct);
 
         var userIds = userRows.Select(u => u.UserId).ToList();
+        var auditActorIds = userRows
+            .SelectMany(u => new[] { u.CreatedBy, u.UpdatedBy })
+            .Where(x => x.HasValue)
+            .Select(x => x!.Value)
+            .Distinct()
+            .ToList();
+
+        var actorNames = auditActorIds.Count == 0
+            ? new Dictionary<int, string>()
+            : await db.Users.IgnoreQueryFilters().AsNoTracking()
+                .Where(u => auditActorIds.Contains(u.UserId))
+                .ToDictionaryAsync(u => u.UserId, u => $"{u.FullName} ({u.Email})", ct);
+
         var linkedEmps = userIds.Count == 0
             ? new Dictionary<int, (int EmployeeId, string EmployeeCode, string FullName)>()
             : (await db.Employees.IgnoreQueryFilters().AsNoTracking()
@@ -379,12 +398,19 @@ public sealed class UserService(AppDbContext db, IOfficeContext officeContext) :
         var items = userRows.Select(u =>
         {
             var hasEmp = linkedEmps.TryGetValue(u.UserId, out var emp);
+            var createdByName = u.CreatedBy.HasValue && actorNames.TryGetValue(u.CreatedBy.Value, out var cn) ? cn : null;
+            var updatedByName = u.UpdatedBy.HasValue && actorNames.TryGetValue(u.UpdatedBy.Value, out var un) ? un : null;
             return new UserDto(
                 u.UserId, u.OfficeId, u.Office.OfficeName, u.RoleId, u.Role.RoleName,
                 u.Email, u.FullName, u.IsActive, u.LastLoginAt, u.CreatedAt,
                 hasEmp ? emp.EmployeeId : null,
                 hasEmp ? emp.EmployeeCode : null,
-                hasEmp ? emp.FullName : null);
+                hasEmp ? emp.FullName : null,
+                u.CreationType,
+                createdByName,
+                u.UpdatedBy,
+                updatedByName,
+                u.UpdatedAt);
         }).ToList();
 
         return new PagedResult<UserDto> { Items = items, TotalCount = total, Page = page, PageSize = pageSize };
@@ -404,10 +430,22 @@ public sealed class UserService(AppDbContext db, IOfficeContext officeContext) :
             .Select(e => new { e.EmployeeId, e.EmployeeCode, e.FullName })
             .FirstOrDefaultAsync(ct);
 
+        var actorIds = new[] { u.CreatedBy, u.UpdatedBy }.Where(x => x.HasValue).Select(x => x!.Value).Distinct().ToList();
+        var actorNames = actorIds.Count == 0
+            ? new Dictionary<int, string>()
+            : await db.Users.IgnoreQueryFilters().AsNoTracking()
+                .Where(x => actorIds.Contains(x.UserId))
+                .ToDictionaryAsync(x => x.UserId, x => $"{x.FullName} ({x.Email})", ct);
+
         return new UserDto(
             u.UserId, u.OfficeId, u.Office.OfficeName, u.RoleId, u.Role.RoleName,
             u.Email, u.FullName, u.IsActive, u.LastLoginAt, u.CreatedAt,
-            emp?.EmployeeId, emp?.EmployeeCode, emp?.FullName);
+            emp?.EmployeeId, emp?.EmployeeCode, emp?.FullName,
+            u.CreationType,
+            u.CreatedBy.HasValue && actorNames.TryGetValue(u.CreatedBy.Value, out var cn) ? cn : null,
+            u.UpdatedBy,
+            u.UpdatedBy.HasValue && actorNames.TryGetValue(u.UpdatedBy.Value, out var un) ? un : null,
+            u.UpdatedAt);
     }
 
     public async Task<UserDto> CreateAsync(CreateUserRequest request, CancellationToken ct)
@@ -432,7 +470,8 @@ public sealed class UserService(AppDbContext db, IOfficeContext officeContext) :
             PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password),
             SecurityStamp = Guid.NewGuid(),
             IsActive = true,
-            MustChangePassword = true
+            MustChangePassword = true,
+            CreationType = officeContext.IsSuperAdmin ? "Super Admin Created" : "Admin Created"
         };
 
         db.Users.Add(user);

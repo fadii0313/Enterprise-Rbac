@@ -31,6 +31,7 @@ public sealed class AppDbContext : DbContext
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<MonthlyPayrollSchedule> MonthlyPayrollSchedules => Set<MonthlyPayrollSchedule>();
     public DbSet<AttendanceRecord> AttendanceRecords => Set<AttendanceRecord>();
+    public DbSet<EmailDeliveryLog> EmailDeliveryLogs => Set<EmailDeliveryLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -230,6 +231,17 @@ public sealed class AppDbContext : DbContext
             e.HasOne(x => x.Office).WithMany().HasForeignKey(x => x.OfficeId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Employee).WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Restrict);
             e.HasQueryFilter(x => !x.IsDeleted && (CurrentOfficeIdFilter == null || x.OfficeId == CurrentOfficeIdFilter));
+        });
+
+        modelBuilder.Entity<EmailDeliveryLog>(e =>
+        {
+            e.ToTable("EmailDeliveryLogs", "dbo");
+            e.HasKey(x => x.EmailLogId);
+            e.Property(x => x.RecipientEmail).HasMaxLength(150).IsRequired();
+            e.Property(x => x.Subject).HasMaxLength(250).IsRequired();
+            e.Property(x => x.Status).HasMaxLength(30).IsRequired();
+            e.Property(x => x.ProviderMessageId).HasMaxLength(120);
+            e.Property(x => x.ErrorMessage).HasMaxLength(1000);
         });
     }
 

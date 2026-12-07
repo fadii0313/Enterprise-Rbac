@@ -91,8 +91,9 @@ public sealed class UsersController(IUserService userService) : ControllerBase
         [FromQuery] int pageSize = 20,
         [FromQuery] string? search = null,
         [FromQuery] bool? isActive = null,
+        [FromQuery] string? creationType = null,
         CancellationToken ct = default)
-        => Ok(await userService.GetPagedAsync(page, pageSize, search, ct, isActive));
+        => Ok(await userService.GetPagedAsync(page, pageSize, search, ct, isActive, creationType));
 
     [HasPermission("admin.users", "view")]
     [HttpGet("{id:int}")]
@@ -158,4 +159,19 @@ public sealed class AuditLogsController(IAuditLogService auditLogService) : Cont
         var bytes = await auditLogService.ExportExcelAsync(entityName, action, search, userId, fromUtc, toUtc, ct);
         return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"PPRA_Audit_Logs_{DateTime.UtcNow:yyyyMMdd_HHmm}.xlsx");
     }
+}
+
+[ApiController]
+[Route("api/v1/email-logs")]
+public sealed class EmailLogsController(IEmailNotificationService emailNotificationService) : ControllerBase
+{
+    [HasPermission("admin.audit", "view")]
+    [HttpGet]
+    public async Task<ActionResult<PagedResult<EmailDeliveryLogDto>>> GetPaged(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        [FromQuery] string? status = null,
+        [FromQuery] string? search = null,
+        CancellationToken ct = default)
+        => Ok(await emailNotificationService.GetLogsPagedAsync(page, pageSize, status, search, ct));
 }

@@ -62,7 +62,9 @@ public sealed record EmployeeDetailDto(
     string? NTN,
     int? UserId,
     bool IsSensitiveDataMasked,
-    DateTime CreatedAt
+    DateTime CreatedAt,
+    string? GeneratedTempPassword = null,
+    string? EmailDeliveryStatus = null
 );
 
 public sealed record CreateEmployeeRequest
@@ -163,7 +165,7 @@ public sealed record CreateEmployeeRequest
     [RegularExpression(@"^[0-9\-]{7,15}$")]
     public string? NTN { get; init; }
 
-    public bool CreateUserAccount { get; init; }
+    public bool CreateUserAccount { get; init; } = true;
 
     [StringLength(128, MinimumLength = 8)]
     public string? InitialPassword { get; init; }

@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using ClosedXML.Excel;
@@ -11,11 +12,22 @@ using EnterpriseRbac.Domain.Enums;
 using EnterpriseRbac.Domain.Exceptions;
 using EnterpriseRbac.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace EnterpriseRbac.Infrastructure.Services;
 
-public sealed class EmployeeService(AppDbContext db, IOfficeContext officeContext) : IEmployeeService
+public sealed class EmployeeService(
+    AppDbContext db,
+    IOfficeContext officeContext,
+    IEmailNotificationService? emailNotificationService = null,
+    IConfiguration? configuration = null) : IEmployeeService
 {
+    private static string GenerateTempPassword()
+    {
+        const string chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+        var suffix = RandomNumberGenerator.GetString(chars, 6);
+        return $"PPRA@{suffix}!";
+    }
     public async Task<PagedResult<EmployeeListItemDto>> GetPagedAsync(
         int page, int pageSize, string? search, int? departmentId, string? status, CancellationToken ct)
     {
@@ -150,10 +162,17 @@ public sealed class EmployeeService(AppDbContext db, IOfficeContext officeContex
             throw new DomainValidationException("Designation does not belong to the selected office.");
 
         int? linkedUserId = null;
+        string? generatedTempPassword = null;
         if (request.CreateUserAccount)
         {
             if (await db.Users.IgnoreQueryFilters().AnyAsync(u => !u.IsDeleted && u.Email.ToLower() == officialEmail, ct))
                 throw new ConflictException($"A user account with email '{officialEmail}' already exists.");
+
+            generatedTempPassword = string.IsNullOrWhiteSpace(request.InitialPassword)
+                ? GenerateTempPassword()
+                : request.InitialPassword.Trim();
+
+            var autoActivate = !bool.TryParse(configuration?["OnboardingSettings:AutoActivateUserAccount"], out var act) || act;
 
             var user = new User
             {
@@ -161,9 +180,11 @@ public sealed class EmployeeService(AppDbContext db, IOfficeContext officeContex
                 RoleId = (int)RoleType.Employee,
                 Email = officialEmail,
                 FullName = request.FullName.Trim(),
-                PasswordHash = BCrypt.Net.BCrypt.HashPassword(
-                    string.IsNullOrWhiteSpace(request.InitialPassword) ? "Employee@123!" : request.InitialPassword),
-                IsActive = true
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword(generatedTempPassword),
+                SecurityStamp = Guid.NewGuid(),
+                IsActive = autoActivate,
+                MustChangePassword = true,
+                CreationType = "Employee Onboarding"
             };
             db.Users.Add(user);
             await db.SaveChangesAsync(ct);
@@ -212,7 +233,21 @@ public sealed class EmployeeService(AppDbContext db, IOfficeContext officeContex
         db.Employees.Add(entity);
         await db.SaveChangesAsync(ct);
 
-        return await GetByIdAsync(entity.EmployeeId, ct);
+        string? emailStatus = null;
+        if (linkedUserId.HasValue && generatedTempPassword is not null && emailNotificationService is not null)
+        {
+            var emailLog = await emailNotificationService.SendOnboardingCredentialsAsync(
+                targetOfficeId, linkedUserId.Value, entity.EmployeeId, entity.FullName,
+                officialEmail, generatedTempPassword, entity.PersonalEmail, ct);
+            emailStatus = emailLog.Status;
+        }
+
+        var detail = await GetByIdAsync(entity.EmployeeId, ct);
+        return detail with
+        {
+            GeneratedTempPassword = generatedTempPassword,
+            EmailDeliveryStatus = emailStatus
+        };
     }
 
     public async Task<EmployeeDetailDto> UpdateAsync(int id, UpdateEmployeeRequest request, CancellationToken ct)
@@ -583,8 +618,53 @@ public sealed class EmployeeService(AppDbContext db, IOfficeContext officeContex
 
         if (toInsert.Count > 0)
         {
+            var autoActivate = !bool.TryParse(configuration?["OnboardingSettings:AutoActivateUserAccount"], out var act) || act;
+            var existingUserEmails = (await db.Users.IgnoreQueryFilters().AsNoTracking()
+                .Where(u => !u.IsDeleted)
+                .Select(u => u.Email.ToLower())
+                .ToListAsync(ct)).ToHashSet();
+
+            var createdUsers = new List<(Employee Emp, User User, string TempPassword)>();
+            foreach (var emp in toInsert)
+            {
+                if (existingUserEmails.Contains(emp.OfficialEmail)) continue;
+                existingUserEmails.Add(emp.OfficialEmail);
+                var tempPass = GenerateTempPassword();
+                var user = new User
+                {
+                    OfficeId = emp.OfficeId,
+                    RoleId = (int)RoleType.Employee,
+                    Email = emp.OfficialEmail,
+                    FullName = emp.FullName,
+                    PasswordHash = BCrypt.Net.BCrypt.HashPassword(tempPass),
+                    SecurityStamp = Guid.NewGuid(),
+                    IsActive = autoActivate,
+                    MustChangePassword = true,
+                    CreationType = "Employee Onboarding"
+                };
+                db.Users.Add(user);
+                createdUsers.Add((emp, user, tempPass));
+            }
+
+            if (createdUsers.Count > 0)
+            {
+                await db.SaveChangesAsync(ct);
+                foreach (var (emp, user, _) in createdUsers)
+                    emp.UserId = user.UserId;
+            }
+
             db.Employees.AddRange(toInsert);
             await db.SaveChangesAsync(ct);
+
+            if (emailNotificationService is not null)
+            {
+                foreach (var (emp, user, tempPass) in createdUsers)
+                {
+                    await emailNotificationService.SendOnboardingCredentialsAsync(
+                        emp.OfficeId, user.UserId, emp.EmployeeId, emp.FullName,
+                        emp.OfficialEmail, tempPass, emp.PersonalEmail, ct);
+                }
+            }
         }
 
         var officeMap = offices.ToDictionary(o => o.OfficeId, o => o.OfficeName);

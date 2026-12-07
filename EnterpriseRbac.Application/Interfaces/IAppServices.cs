@@ -107,7 +107,7 @@ public interface IPermissionService
 
 public interface IUserService
 {
-    Task<PagedResult<UserDto>> GetPagedAsync(int page, int pageSize, string? search, CancellationToken ct, bool? isActive = null);
+    Task<PagedResult<UserDto>> GetPagedAsync(int page, int pageSize, string? search, CancellationToken ct, bool? isActive = null, string? creationType = null);
     Task<UserDto> GetByIdAsync(int id, CancellationToken ct);
     Task<UserDto> CreateAsync(CreateUserRequest request, CancellationToken ct);
     Task<UserDto> UpdateAsync(int id, UpdateUserRequest request, CancellationToken ct);

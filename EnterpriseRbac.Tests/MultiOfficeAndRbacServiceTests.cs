@@ -395,4 +395,71 @@ public sealed class MultiOfficeAndRbacServiceTests
         Assert.Equal(2, wb.Worksheets.Count);
         Assert.Contains("PUBLIC PROCUREMENT REGULATORY AUTHORITY", wb.Worksheet(1).Cell(2, 1).GetString());
     }
+
+    [Fact]
+    public async Task EmployeeOnboarding_ShouldAutoCreateUser_SetCreationType_AndLogEmail()
+    {
+        var dbName = Guid.NewGuid().ToString();
+        var saCtx = new TestOfficeContext(1, 1, 1, null);
+        await using var db = CreateDb(dbName, saCtx);
+
+        var office = new Office { OfficeCode = "PPRA-PMU-01", OfficeName = "PPRA PMU", City = "ISB", Country = "PK", Address = "Addr", IsActive = true };
+        db.Offices.Add(office);
+        db.Roles.Add(new Role { RoleId = 3, RoleName = "Employee", Description = "Employee" });
+        await db.SaveChangesAsync();
+
+        var dept = new Department { OfficeId = office.OfficeId, DepartmentCode = "IT", DepartmentName = "IT" };
+        var desig = new Designation { OfficeId = office.OfficeId, DesignationCode = "SE", DesignationName = "Software Engineer" };
+        db.Departments.Add(dept);
+        db.Designations.Add(desig);
+        await db.SaveChangesAsync();
+
+        var emailSvc = new EmailNotificationService(db, saCtx);
+        var empSvc = new EmployeeService(db, saCtx, emailSvc);
+
+        var created = await empSvc.CreateAsync(new Application.DTOs.Employees.CreateEmployeeRequest
+        {
+            OfficeId = office.OfficeId,
+            EmployeeCode = "EMP-ONB-1",
+            FullName = "Onboarded User",
+            FatherOrSpouseName = "Parent",
+            CNIC = "61101-9999999-1",
+            DateOfBirth = new DateOnly(1995, 1, 1),
+            Gender = "Male",
+            MaritalStatus = "Single",
+            OfficialEmail = "onboard@ppra.gov.pk",
+            PhoneNumber = "0300-9999999",
+            EmergencyContactName = "EC",
+            EmergencyContactPhone = "0300",
+            CurrentAddress = "ISB",
+            PermanentAddress = "ISB",
+            City = "Islamabad",
+            Country = "Pakistan",
+            DepartmentId = dept.DepartmentId,
+            DesignationId = desig.DesignationId,
+            EmploymentType = "Contract",
+            JoiningDate = new DateOnly(2026, 2, 1),
+            EmploymentStatus = "Active",
+            BankName = "HBL",
+            BankAccountTitle = "Onboarded User",
+            BankAccountNumber = "PK00HABB99999",
+            BasicSalary = 150000m,
+            Allowances = 20000m,
+            TaxStatus = "Filer"
+        }, CancellationToken.None);
+
+        Assert.NotNull(created.UserId);
+        Assert.False(string.IsNullOrWhiteSpace(created.GeneratedTempPassword));
+        Assert.Equal("Skipped", created.EmailDeliveryStatus); // No EmailSettings in test
+
+        var linkedUser = await db.Users.IgnoreQueryFilters().FirstAsync(u => u.UserId == created.UserId);
+        Assert.Equal(3, linkedUser.RoleId);
+        Assert.True(linkedUser.MustChangePassword);
+        Assert.True(linkedUser.IsActive);
+        Assert.Equal("Employee Onboarding", linkedUser.CreationType);
+
+        var logs = await emailSvc.GetLogsPagedAsync(1, 10, null, null, CancellationToken.None);
+        Assert.Single(logs.Items);
+        Assert.Equal("onboard@ppra.gov.pk", logs.Items[0].RecipientEmail);
+    }
 }
